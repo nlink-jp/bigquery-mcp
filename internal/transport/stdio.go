@@ -1,63 +1,24 @@
-// Package transport provides the stdio JSON-RPC transport used by the MCP server.
-//
-// Each JSON-RPC message is one line (newline-terminated). The buffer is sized
-// to 1MB per line, following the pattern in nlink-jp/mcp-guardian.
+// Package transport holds the two streams the MCP server is served over.
+// Framing, line bounds and writing are the organization's module
+// nlink-jp/mcp's (ADR-0005); this type only carries stdin and the stdout the
+// caller set aside for JSON-RPC.
 package transport
 
-import (
-	"bufio"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"sync"
-)
+import "io"
 
-// MaxLineSize is the maximum size of a single JSON-RPC message line. It
-// is above BigQuery's 1 MB SQL limit with room for JSON escaping, so an
-// over-long query is refused by BigQuery with invalid_query rather than
-// by the scanner (review finding 12).
-const MaxLineSize = 8 * 1024 * 1024 // 8 MiB
-
-// StdioTransport reads newline-delimited JSON messages from an io.Reader
-// and writes them to an io.Writer.
+// StdioTransport carries the server's input and output streams.
 type StdioTransport struct {
-	scanner *bufio.Scanner
-	out     io.Writer
-	mu      sync.Mutex
+	in  io.Reader
+	out io.Writer
 }
 
 // NewStdioTransport wires a transport around the given Reader/Writer.
 func NewStdioTransport(in io.Reader, out io.Writer) *StdioTransport {
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, MaxLineSize), MaxLineSize)
-	return &StdioTransport{scanner: scanner, out: out}
+	return &StdioTransport{in: in, out: out}
 }
 
-// ReadMessage returns the next line from stdin, or io.EOF when stdin is closed.
-// The returned slice is owned by the caller (a fresh copy).
-func (t *StdioTransport) ReadMessage() ([]byte, error) {
-	if t.scanner.Scan() {
-		src := t.scanner.Bytes()
-		line := make([]byte, len(src))
-		copy(line, src)
-		return line, nil
-	}
-	if err := t.scanner.Err(); err != nil {
-		if errors.Is(err, bufio.ErrTooLong) {
-			return nil, fmt.Errorf("a JSON-RPC line exceeded %d bytes; the server cannot resync and stops: %w", MaxLineSize, err)
-		}
-		return nil, err
-	}
-	return nil, io.EOF
-}
+// In is the stream requests are read from.
+func (t *StdioTransport) In() io.Reader { return t.in }
 
-// WriteMessage encodes msg as JSON and writes it as a single newline-terminated line.
-// Writes are serialized; safe to call from multiple goroutines.
-func (t *StdioTransport) WriteMessage(msg any) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	enc := json.NewEncoder(t.out)
-	enc.SetEscapeHTML(false)
-	return enc.Encode(msg)
-}
+// Out is the stream answers are written to.
+func (t *StdioTransport) Out() io.Writer { return t.out }

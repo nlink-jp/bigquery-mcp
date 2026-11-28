@@ -2,7 +2,6 @@ package tools
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,7 +10,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
 	"github.com/nlink-jp/bigquery-mcp/internal/config"
@@ -87,37 +85,13 @@ func (h *harness) call(tool string, args string) (string, bool) {
 	defer srv.Close()
 	client := bq.NewForTest(srv.URL, srv.Client(), h.cfg.ProjectID, h.cfg.Location)
 
-	in := bytes.NewBufferString(fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`+"\n", tool, args))
-	var out bytes.Buffer
-	tr := transport.NewStdioTransport(in, &out)
-	s := mcpserver.New("bigquery-mcp", "test", tr, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	Register(s, client, h.cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := s.Serve(ctx); err != nil {
-		h.t.Fatalf("serve: %v", err)
-	}
-	var resp struct {
-		Result struct {
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-			IsError bool `json:"isError"`
-		} `json:"result"`
-		Error *struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
-		h.t.Fatalf("decode response %q: %v", out.String(), err)
-	}
-	if resp.Error != nil {
-		h.t.Fatalf("JSON-RPC error: %s", resp.Error.Message)
-	}
-	if len(resp.Result.Content) == 0 {
-		h.t.Fatalf("no content in %s", out.String())
-	}
-	return resp.Result.Content[0].Text, resp.Result.IsError
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cl := openServer(h.t, func(tr *transport.StdioTransport) *mcpserver.Server {
+		s := mcpserver.New("bigquery-mcp", "test", tr, logger)
+		Register(s, client, h.cfg, logger)
+		return s
+	})
+	return callText(h.t, cl, tool, args)
 }
 
 func (h *harness) callJSON(tool, args string) (map[string]any, bool) {

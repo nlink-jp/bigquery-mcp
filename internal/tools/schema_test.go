@@ -1,14 +1,11 @@
 package tools
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/nlink-jp/bigquery-mcp/internal/config"
 	"github.com/nlink-jp/bigquery-mcp/internal/mcpserver"
@@ -30,32 +27,21 @@ type listedTool struct {
 // and tools/list never enters a handler.
 func registeredTools(t *testing.T) []listedTool {
 	t.Helper()
-	in := bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n")
-	var out bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := mcpserver.New("bigquery-mcp", "test", transport.NewStdioTransport(in, &out), logger)
-	Register(srv, nil, config.Default(), logger)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Serve(ctx); err != nil {
-		t.Fatalf("serve: %v", err)
+	cl := openServer(t, func(tr *transport.StdioTransport) *mcpserver.Server {
+		srv := mcpserver.New("bigquery-mcp", "test", tr, logger)
+		Register(srv, nil, config.Default(), logger)
+		return srv
+	})
+	var out []listedTool
+	for _, raw := range listTools(t, cl) {
+		var lt listedTool
+		if err := json.Unmarshal(raw, &lt); err != nil {
+			t.Fatalf("decode tools/list entry %s: %v", raw, err)
+		}
+		out = append(out, lt)
 	}
-	var resp struct {
-		Result struct {
-			Tools []listedTool `json:"tools"`
-		} `json:"result"`
-		Error *struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
-		t.Fatalf("decode tools/list reply %q: %v", out.String(), err)
-	}
-	if resp.Error != nil {
-		t.Fatalf("tools/list returned an error: %s", resp.Error.Message)
-	}
-	return resp.Result.Tools
+	return out
 }
 
 // TestEveryToolSchemaIsClosed is the arch test organization ADR-021 §10
