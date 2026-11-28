@@ -205,6 +205,42 @@ func TestQueryWaitsForCompletionAndReadsStatsFromJobsGet(t *testing.T) {
 	}
 }
 
+// A call cancelled before the run inserts no job: nothing is billed for a
+// query the caller stopped waiting for (server-migration §5).
+func TestQueryCancelledBeforeTheRunInsertsNoJob(t *testing.T) {
+	f, c := newFake(t)
+	f.on("INSERT /projects/billing/jobs", 200, jobDone)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.Query(ctx, QueryOptions{SQL: "q", Sink: func(Row) bool { return true }}); err == nil {
+		t.Fatal("a cancelled Query returned a result")
+	}
+	if n := f.count("INSERT"); n != 0 {
+		t.Errorf("a cancelled Query inserted %d jobs", n)
+	}
+}
+
+// A call cancelled while the billing statistics are read ends with the
+// cancellation, not with a result that lacks them.
+func TestQueryCancelledAtJobsGetIsNotAResult(t *testing.T) {
+	f, c := newFake(t)
+	f.on("INSERT /projects/billing/jobs", 200, `{"jobReference":{"jobId":"bqmcp-test-1","location":"US"},"status":{"state":"DONE"}}`)
+	f.on("GET /projects/billing/queries/bqmcp-test-1", 200, `{"jobComplete":true,"schema":{"fields":[{"name":"a","type":"STRING"}]},"rows":[{"f":[{"v":"z"}]}],"totalRows":"1"}`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.handlers["GET /projects/billing/jobs/bqmcp-test-1"] = func(w http.ResponseWriter, r *http.Request) {
+		cancel() // the caller gives up while jobs.get is in flight
+		<-r.Context().Done()
+	}
+	res, err := c.Query(ctx, QueryOptions{SQL: "q", JobTimeout: time.Minute, Sink: func(Row) bool { return true }})
+	if err == nil {
+		t.Fatalf("a call cancelled at jobs.get returned %+v", res)
+	}
+	if te, ok := err.(*toolerr.Error); !ok || te.Code != toolerr.CodeTimeout {
+		t.Errorf("err = %v, want the cancellation", err)
+	}
+}
+
 func TestQueryRetryAfterTransportFailureContinuesWithExistingJob(t *testing.T) {
 	f, c := newFake(t)
 	var inserts int32

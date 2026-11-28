@@ -306,6 +306,13 @@ func (c *Client) Query(ctx context.Context, o QueryOptions) (*QueryResult, error
 			res.BytesProcessed = parseInt64(stats.Statistics.Query.TotalBytesProcessed)
 		}
 	} else {
+		if ctx.Err() != nil {
+			// A cancelled call is not a result without statistics: the
+			// statistics are missing because the call stopped (server-migration
+			// §5), and the rows that follow would not be read either.
+			return nil, toolerr.New(toolerr.CodeTimeout, "the call was cancelled: "+ctx.Err().Error()).
+				WithDetails(map[string]any{"job_id": jobID, "job_location": res.Location})
+		}
 		c.logger.Warn("jobs.get failed; billing statistics omitted", "job_id", jobID, "err", err)
 	}
 
