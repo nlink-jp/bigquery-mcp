@@ -2,7 +2,9 @@ package tools
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -10,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
 	"github.com/nlink-jp/bigquery-mcp/internal/config"
@@ -476,5 +479,41 @@ func TestShaperAccounting(t *testing.T) {
 	}
 	if b.sink(bq.Row{"k": "0123456789"}) || b.truncatedBy != "max_bytes" || len(b.rows) != 1 {
 		t.Errorf("second row over the byte budget marks max_bytes: %+v", b)
+	}
+}
+
+// A query cancelled while its partition lookup runs stops there — no job is
+// inserted — and dry_run answers the cancellation rather than a verdict
+// without warnings (server-migration §5: a later stage, not only the first).
+func TestACallCancelledAtThePartitionLookupStops(t *testing.T) {
+	for _, tool := range []string{"query", "dry_run"} {
+		t.Run(tool, func(t *testing.T) {
+			h := newHarness(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h.fake.reply("DRYRUN", "/projects/billing/jobs", 200, dryRunOK)
+			h.fake.handlers["GET /projects/p/datasets/d/tables/t"] = func(w http.ResponseWriter, r *http.Request) {
+				cancel() // the caller gives up while the table is read
+				time.Sleep(50 * time.Millisecond)
+				_, _ = w.Write([]byte(`{"numBytes":"1000"}`))
+			}
+			h.runOK(1, 1)
+			srv := httptest.NewServer(h.fake)
+			defer srv.Close()
+			d := &deps{client: bq.NewForTest(srv.URL, srv.Client(), h.cfg.ProjectID, h.cfg.Location), cfg: h.cfg,
+				logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			fn := d.query
+			if tool == "dry_run" {
+				fn = d.dryRun
+			}
+			out, err := fn(ctx, json.RawMessage(`{"query":"SELECT email FROM p.d.t"}`))
+			var te *toolerr.Error
+			if !errors.As(err, &te) || te.Code != toolerr.CodeTimeout {
+				t.Fatalf("%s = %v, %v; want the cancellation", tool, out, err)
+			}
+			if n := h.fake.count("INSERT /projects/billing/jobs"); n != 0 {
+				t.Errorf("a cancelled %s inserted %d jobs", tool, n)
+			}
+		})
 	}
 }
