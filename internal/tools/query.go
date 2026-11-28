@@ -80,7 +80,11 @@ func (d *deps) dryRun(ctx context.Context, args json.RawMessage) (any, error) {
 	} else {
 		out["allowed"] = true
 	}
-	if w := d.partitionWarnings(ctx, dry); len(w) > 0 {
+	w := d.partitionWarnings(ctx, dry)
+	if ctx.Err() != nil {
+		return nil, bq.Cancelled(ctx)
+	}
+	if len(w) > 0 {
 		out["warnings"] = w
 	}
 	return out, nil
@@ -130,6 +134,9 @@ func (d *deps) query(ctx context.Context, args json.RawMessage) (any, error) {
 		return nil, verdict
 	}
 	warnings := d.partitionWarnings(ctx, dry)
+	if ctx.Err() != nil {
+		return nil, bq.Cancelled(ctx)
+	}
 
 	sh := newShaper(maxRows, d.cfg.MaxBytes)
 	pageSize := maxRows

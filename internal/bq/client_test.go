@@ -3,6 +3,7 @@ package bq
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -382,5 +383,29 @@ func TestEveryProducedCodeIsDocumented(t *testing.T) {
 		if !documented[c] {
 			t.Errorf("code %q can be produced but is not in toolerr.Codes", c)
 		}
+	}
+}
+
+// A call cancelled while it waits to retry a retryable failure is reported
+// as the cancellation, not as the failure it was about to retry, and is not
+// retried (server-migration §5).
+func TestACancelledRetryIsTheCancellation(t *testing.T) {
+	f, c := newFake(t)
+	c.sleep = sleepCtx // the production wait, which ends with its ctx
+	c.jitter = func() time.Duration { return time.Minute }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.handlers["DRYRUN /projects/billing/jobs"] = func(w http.ResponseWriter, r *http.Request) {
+		go func() { time.Sleep(20 * time.Millisecond); cancel() }() // gives up during the retry's wait
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"code":503,"message":"backend","errors":[{"reason":"backendError"}]}}`))
+	}
+	_, err := c.DryRun(ctx, "SELECT 1", nil)
+	var te *toolerr.Error
+	if !errors.As(err, &te) || te.Code != toolerr.CodeTimeout || !strings.Contains(te.Message, "cancelled") {
+		t.Fatalf("err = %v, want the cancellation", err)
+	}
+	if n := f.count("DRYRUN"); n != 1 {
+		t.Errorf("%d dry runs sent; a cancelled call is not retried", n)
 	}
 }

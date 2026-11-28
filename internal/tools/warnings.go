@@ -31,6 +31,11 @@ func (d *deps) partitionWarnings(ctx context.Context, dry *bq.DryRunResult) []st
 			break
 		}
 		info, err := d.client.GetTable(ctx, ref.ProjectID, ref.DatasetID, ref.TableID)
+		if ctx.Err() != nil {
+			// A cancelled lookup is not a table without warnings: stop, and
+			// the caller stops on the same ctx (server-migration §5).
+			return out
+		}
 		if err != nil {
 			continue
 		}

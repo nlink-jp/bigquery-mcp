@@ -310,7 +310,7 @@ func (c *Client) Query(ctx context.Context, o QueryOptions) (*QueryResult, error
 			// A cancelled call is not a result without statistics: the
 			// statistics are missing because the call stopped (server-migration
 			// §5), and the rows that follow would not be read either.
-			return nil, toolerr.New(toolerr.CodeTimeout, "the call was cancelled: "+ctx.Err().Error()).
+			return nil, Cancelled(ctx).(*toolerr.Error).
 				WithDetails(map[string]any{"job_id": jobID, "job_location": res.Location})
 		}
 		c.logger.Warn("jobs.get failed; billing statistics omitted", "job_id", jobID, "err", err)
@@ -448,6 +448,11 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	if err == nil {
 		return nil
 	}
+	// A cancelled call is neither retried nor reported as the transport
+	// failure the cancellation caused (server-migration §5).
+	if ctx.Err() != nil {
+		return Cancelled(ctx)
+	}
 	te := asToolError(err)
 	if !te.Retryable {
 		return te
@@ -455,6 +460,9 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	d := c.jitter()
 	c.logger.Warn("bigquery call failed; retrying once", "method", method, "path", path, "code", te.Code, "delay", d)
 	if serr := c.sleep(ctx, d); serr != nil {
+		if ctx.Err() != nil {
+			return Cancelled(ctx)
+		}
 		return te
 	}
 	if err2 := c.once(ctx, method, path, q, payload, out); err2 != nil {
@@ -493,7 +501,7 @@ func (c *Client) once(ctx context.Context, method, path string, q url.Values, pa
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return toolerr.New(toolerr.CodeTimeout, "the call was cancelled: "+ctx.Err().Error())
+			return Cancelled(ctx)
 		}
 		return transportError(err)
 	}
@@ -512,6 +520,13 @@ func (c *Client) once(ctx context.Context, method, path string, q url.Values, pa
 		return toolerr.Newf(toolerr.CodeUpstreamError, "decode BigQuery response: %v", err)
 	}
 	return nil
+}
+
+// Cancelled is the error of a call whose ctx was cancelled: timeout, "the
+// call was cancelled", as a client-side cancellation has always been
+// reported.
+func Cancelled(ctx context.Context) error {
+	return toolerr.New(toolerr.CodeTimeout, "the call was cancelled: "+ctx.Err().Error())
 }
 
 func (c *Client) tokens(ctx context.Context) (oauth2.TokenSource, error) {
