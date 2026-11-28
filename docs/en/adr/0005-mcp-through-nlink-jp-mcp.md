@@ -61,7 +61,8 @@ repository:
   the cancellation caused (`backend_error`, `upstream_error`), and a cancelled partition lookup was skipped like a
   failed one. Every request now reports a cancellation as itself (`timeout`, "the call was cancelled") and does not
   retry it, and `dry_run` and `query` stop after the partition lookups once cancelled. Tests cancel during a retry's wait
-  and during a partition lookup; both fail without the fix.
+  and during a partition lookup. The retry test and the lookup test's `dry_run` case fail without the fix; its
+  `query` case passes either way, since a cancelled `jobs.insert` is refused before it is sent.
 - `parseArgs` refused an undeclared argument but took a declared one spelt in another case (`Query` for `query`),
   since encoding/json matches names case-insensitively (organization ADR-021 §4). It now refuses that by name too.
 - `get_usage` read no arguments at all, so an argument sent to it was dropped silently. It now decodes through
