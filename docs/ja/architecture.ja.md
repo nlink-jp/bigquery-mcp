@@ -36,9 +36,8 @@ model ──tools/call query──▶ tools.query
 | パッケージ | 役割 | 出自 |
 |---|---|---|
 | `cmd/` | cobra: `serve`（既定）、`doctor`、`version`、`--config` | splunk-mcp の形 |
-| `internal/transport` | stdio 上の改行区切り JSON-RPC、1 MB 行 | data-toolbox-mcp から移植 |
-| `internal/jsonrpc` | JSON-RPC 2.0 の型とコード | 移植 |
-| `internal/mcpserver` | MCP 2024-11-05 ルーティング、`RegisterTool`、`RawResult`、構造化ツールエラー | 移植 |
+| `internal/transport` | サーバが使う stdin と stdout の入れ物（行の区切りは nlink-jp/mcp が受け持つ） | data-toolbox-mcp から移植。ADR-0005 |
+| `internal/mcpserver` | nlink-jp/mcp の `server.ToolServer`（新旧両方の時代）の上の薄い層: `RegisterTool`、`RawResult`、構造化ツールエラー | 移植。ADR-0005 |
 | `internal/toolerr` | `{code, message, retryable, details}`（ADR-0004） | 移植、コード差し替え、`Retryable` 追加 |
 | `internal/logging` | stderr と任意のローテーション付きファイルへの slog | 移植 |
 | `internal/config` | sectioned TOML、未知キー拒否、サイズと期間の解析 | 新規 |

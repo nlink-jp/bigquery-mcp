@@ -42,9 +42,9 @@ cmd/
   doctor.go             ADC → project reach → jobs IAM, names the failing step
   version.go            version subcommand + --version
 internal/
-  transport/            Newline-delimited JSON-RPC stdio (8 MiB lines)  [ported: data-toolbox-mcp]
-  jsonrpc/              JSON-RPC 2.0 types + codes                       [ported]
-  mcpserver/            MCP 2024-11-05 routing, RegisterTool, RawResult  [ported]
+  transport/            Holds stdin/stdout (framing is nlink-jp/mcp's)   [ported: data-toolbox-mcp]
+  mcpserver/            Thin layer over nlink-jp/mcp's server.ToolServer
+                        (both eras): RegisterTool, RawResult (ADR-0005)  [ported]
   toolerr/              {code,message,retryable,details} + Codes list    [ported, codes swapped]
   logging/              slog + startup log rotation                      [ported]
   config/               Sectioned TOML, strict keys, sizes/durations
@@ -54,7 +54,7 @@ internal/
   tools/                The 6 tools: gate.go / shape.go / warnings.go /
                         query.go (dry_run + query) / metadata.go / get_usage.go
 config.example.toml     Template config (one file per billing project)
-docs/{en,ja}/           RFP, ADR 0001–0004, architecture
+docs/{en,ja}/           RFP, ADR 0001–0005, architecture
 scripts/                Org release scripts (codesign / notarize / brew) — vendored verbatim
 ```
 
@@ -100,8 +100,21 @@ scripts/                Org release scripts (codesign / notarize / brew) — ven
   partial wildcards are errors; a named `--config` path must exist; the
   default path may be absent. Domain-scoped project ids (`example.com:p`)
   split at the last dot.
-- Transport line limit is 8 MiB so BigQuery's 1 MB SQL limit is reported
-  as `invalid_query`, not by the scanner.
+- The line limit is nlink-jp/mcp's 16 MiB, so BigQuery's 1 MB SQL limit is
+  reported as `invalid_query`, not by the protocol layer.
+- **The MCP protocol is nlink-jp/mcp's** (ADR-0005, organization ADR-030
+  §6). Nothing outside the module handles `initialize` or
+  `server/discover`; tests open the server with the module's `client`
+  (`openServer` in `internal/tools`) and run its three probe clients. An
+  unknown tool is -32602, and `tools/*` before initialize is -32602 — the
+  module's rules. A cancelled call gets no answer; a job already inserted
+  runs on in BigQuery.
+- **A cancellation is not a soft failure** (server-migration §5): where a
+  failed read is otherwise tolerated (`jobs.get` statistics), a cancelled
+  ctx ends the call instead. `TestQueryCancelledAtJobsGetIsNotAResult`.
+- `parseArgs` also refuses a declared name spelt in another case
+  (`argNames`); `TestEveryToolRefusesAnUndeclaredArgumentByName` walks
+  every registered tool, `get_usage` included.
 - Live tests never carry a project id; they read it from the environment
   and use `bigquery-public-data.samples.wikipedia` for the refusal cases
   (dry runs are free; the gate refuses before anything runs).

@@ -40,9 +40,8 @@ Nothing in the tool layer can reorder these steps; `dry_run` is the same
 | Package | Role | Origin |
 |---|---|---|
 | `cmd/` | cobra: `serve` (default), `doctor`, `version`, `--config` | splunk-mcp shape |
-| `internal/transport` | newline-delimited JSON-RPC over stdio, 1 MB lines | ported from data-toolbox-mcp |
-| `internal/jsonrpc` | JSON-RPC 2.0 types and codes | ported |
-| `internal/mcpserver` | MCP 2024-11-05 routing, `RegisterTool`, `RawResult`, structured tool errors | ported |
+| `internal/transport` | holds the stdin and stdout the server is served over (framing is nlink-jp/mcp's) | ported from data-toolbox-mcp; ADR-0005 |
+| `internal/mcpserver` | thin layer over nlink-jp/mcp's `server.ToolServer` (both eras): `RegisterTool`, `RawResult`, structured tool errors | ported; ADR-0005 |
 | `internal/toolerr` | `{code, message, retryable, details}` (ADR-0004) | ported, codes swapped, `Retryable` added |
 | `internal/logging` | slog to stderr and an optional rotated file | ported |
 | `internal/config` | sectioned TOML, strict keys, sizes and durations parsed | new |

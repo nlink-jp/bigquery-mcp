@@ -162,6 +162,15 @@ the estimate and the budget). The full table is in `get_usage`.
 - Hidden datasets (names starting with `_`) are not listed.
 - Long queries: the default job timeout is 3 minutes. Asynchronous jobs
   are planned for a later release.
+- A client that cancels a call stops it waiting. A query cancelled before
+  it runs starts no job; a job already running in BigQuery runs on to its
+  end or to the job timeout and is billed.
+- Both eras of the MCP protocol: the 2026-07-28 revision (clients that
+  probe with `server/discover`) and the earlier `initialize` handshake
+  (2025-11-25, 2025-06-18, 2024-11-05), through the organization's module
+  [nlink-jp/mcp](https://github.com/nlink-jp/mcp). Requests piped in are
+  all answered before the server exits at end of input.
+  ([ADR-0005](docs/en/adr/0005-mcp-through-nlink-jp-mcp.md))
 
 ## Development
 
