@@ -36,7 +36,9 @@ func Register(srv *mcpserver.Server, c *bq.Client, cfg *config.Config, logger *s
 }
 
 // parseArgs decodes the tool arguments; unknown fields are rejected so a
-// misspelled max_rows never silently falls back to the default.
+// misspelled max_rows never silently falls back to the default. So is a
+// declared name spelt in another case: encoding/json matches names
+// case-insensitively, the schema does not (organization ADR-021 §4).
 func parseArgs(args json.RawMessage, into any) error {
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
@@ -45,6 +47,15 @@ func parseArgs(args json.RawMessage, into any) error {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
 		return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: %v", err)
+	}
+	var names map[string]json.RawMessage
+	if json.Unmarshal(args, &names) == nil {
+		declared := argNames(into)
+		for n := range names {
+			if !declared(n) {
+				return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: json: unknown field %q", n)
+			}
+		}
 	}
 	return nil
 }

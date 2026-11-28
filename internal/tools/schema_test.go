@@ -144,3 +144,55 @@ func TestUnknownArgumentIsRejected(t *testing.T) {
 		t.Errorf("the error does not name the offending field: %s", text)
 	}
 }
+
+// Organization ADR-021 §4: every registered tool refuses an argument it does
+// not declare, by name — including get_usage, which takes none — and a
+// declared name spelt in another case is not the declared one.
+func TestEveryToolRefusesAnUndeclaredArgumentByName(t *testing.T) {
+	h := newHarness(t)
+	tools := registeredTools(t)
+	if len(tools) == 0 {
+		t.Fatal("no tools are registered")
+	}
+	cases := []struct{ args, name string }{
+		{`{"no_such_argument":1}`, "no_such_argument"},
+		{`{"Query":"SELECT 1"}`, "Query"},
+	}
+	for _, tool := range tools {
+		for _, c := range cases {
+			text, isErr := h.call(tool.Name, c.args)
+			if !isErr || !strings.Contains(text, `"code":"invalid_arguments"`) || !strings.Contains(text, `\"`+c.name+`\"`) {
+				t.Errorf("%s %s: isError %v, %s", tool.Name, c.args, isErr, text)
+			}
+		}
+	}
+}
+
+// argNames follows what the decode target declares: an explicit json name
+// exactly; a field with no name (or ",omitempty") in any case, as
+// encoding/json reads it; an embedded struct's fields; a map, anything.
+func TestArgNamesFollowsTheTarget(t *testing.T) {
+	type inner struct {
+		Shared string `json:"shared"`
+	}
+	type target struct {
+		inner
+		Named   string `json:"named"`
+		Untag   string
+		Omit    string `json:",omitempty"`
+		Skipped string `json:"-"`
+	}
+	ok := argNames(&target{})
+	for name, want := range map[string]bool{
+		"named": true, "Named": false, "shared": true,
+		"untag": true, "Untag": true, "omit": true, "OMIT": true,
+		"Skipped": false, "-": false, "other": false,
+	} {
+		if got := ok(name); got != want {
+			t.Errorf("%q: %v, want %v", name, got, want)
+		}
+	}
+	if !argNames(&map[string]any{})("anything") {
+		t.Error("a map target must not refuse names")
+	}
+}

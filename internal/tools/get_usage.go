@@ -17,6 +17,11 @@ var getUsageTool = mcpserver.Tool{
 }
 
 func (d *deps) getUsage(ctx context.Context, args json.RawMessage) (any, error) {
+	// It takes no argument, and refuses one, as every tool does: a call that
+	// sent something meant something else (organization ADR-021 §4).
+	if err := parseArgs(args, &struct{}{}); err != nil {
+		return nil, err
+	}
 	allow := "(none — every dataset the credentials can read)"
 	if len(d.cfg.Datasets) > 0 {
 		allow = strings.Join(d.cfg.Datasets, ", ")
