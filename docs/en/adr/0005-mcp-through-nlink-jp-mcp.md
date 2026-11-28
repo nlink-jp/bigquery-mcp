@@ -30,9 +30,9 @@ repository:
    no instructions, as before.
 2. **Transport (policy §2)**: `transport.NewStdioTransport(in, out)` stays as the holder of the two streams (`In`,
    `Out`); its 8 MiB `bufio.Scanner` and read/write code go. `internal/jsonrpc`, used only by the protocol layer, goes.
-3. **Options (policy §4)**: `Workers` 1 (calls were served one at a time), `QueueDepth` 256; the logger is the one
+3. **Options (policy §2)**: `Workers` 1 (calls were served one at a time), `QueueDepth` 256; the logger is the one
    `internal/logging` builds (without one, `New` logs Warn and above to stderr).
-4. **Behaviour that changes (policy §3)**:
+4. **Behaviour that changes (policy §4)**:
    - An unknown tool is -32602 instead of -32601; `ping` gets `{}` instead of -32601.
    - `tools/*` before initialize is -32602, and so are `arguments` that is not an object.
    - A request with `"id":null` gets -32600 (it was silent, as a notification).
@@ -57,6 +57,11 @@ repository:
 - A call cancelled while `jobs.get` read the billing statistics was treated like a failed `jobs.get`: the statistics
   were dropped with a warning and the rows already on the first page came back as a result, logged `ok` with no bytes
   billed. A cancellation there now ends the call (server-migration §5), with a test that fails without the fix.
+- A call cancelled while it waited to retry, or part-way through reading a response, was reported as the failure
+  the cancellation caused (`backend_error`, `upstream_error`), and a cancelled partition lookup was skipped like a
+  failed one. Every request now reports a cancellation as itself (`timeout`, "the call was cancelled") and does not
+  retry it, and `dry_run` and `query` stop after the partition lookups once cancelled; a test fails without the
+  fix.
 - `parseArgs` refused an undeclared argument but took a declared one spelt in another case (`Query` for `query`),
   since encoding/json matches names case-insensitively (organization ADR-021 §4). It now refuses that by name too.
 - `get_usage` read no arguments at all, so an argument sent to it was dropped silently. It now decodes through

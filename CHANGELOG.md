@@ -53,6 +53,9 @@
 - A `query` cancelled while the billing statistics were read came back as a
   result built from the first page, logged `ok` with no bytes billed; the
   cancellation now ends the call.
+- A call cancelled while it waited to retry, or part-way through a response,
+  was reported as a backend or upstream error; a cancellation is now reported
+  as itself and not retried.
 - A declared argument spelt in another case (`Query` for `query`) was taken;
   every tool now refuses it by name (organization ADR-021 §4).
 - `get_usage` dropped any argument sent to it silently; it now refuses one, as
