@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"encoding/json"
 
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
@@ -35,7 +36,13 @@ func (s *shaper) sink(r bq.Row) bool {
 		s.truncatedBy = "max_rows"
 		return false
 	}
-	b, err := json.Marshal(r)
+	// One line, < > & as written: the form mcptool sends, so max_bytes counts
+	// the bytes that go out.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(r)
+	b := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	if err != nil {
 		// A row that will not serialise is reported as such rather than
 		// dropped silently.

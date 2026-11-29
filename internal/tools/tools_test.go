@@ -560,3 +560,13 @@ func TestRefusalsAreAnsweredWhole(t *testing.T) {
 		t.Errorf("a refusal reached BigQuery: %v", h.fake.calls)
 	}
 }
+
+// A row's value arrives as mcptool writes it — < > & as written — and the
+// byte budget counts those bytes.
+func TestRowsAreWrittenUnescaped(t *testing.T) {
+	s := newShaper(10, 1<<20)
+	s.sink(bq.Row{"email": "a<b&c>"})
+	if len(s.rows) != 1 || string(s.rows[0]) != `{"email":"a<b&c>"}` || s.size != int64(len(`{"email":"a<b&c>"}`))+1 {
+		t.Errorf("rows %q, size %d", s.rows, s.size)
+	}
+}
