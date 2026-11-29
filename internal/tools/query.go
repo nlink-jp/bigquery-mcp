@@ -153,10 +153,6 @@ func (d *deps) query(ctx context.Context, a sqlArgs) (any, error) {
 		d.logQuery("failed", a.Query, dry.StatementType, dry.TotalBytesProcessed, asCode(err), nil)
 		return nil, err
 	}
-	d.logQuery("ok", a.Query, res.StatementType, res.BytesProcessed, "", map[string]any{
-		"job_id": res.JobID, "rows": len(sh.rows), "total_rows": res.TotalRows, "bytes_billed": res.BytesBilled, "ms": time.Since(start).Milliseconds(),
-	})
-
 	truncated := sh.truncatedBy != "" || int64(len(sh.rows)) < res.TotalRows
 	by := sh.truncatedBy
 	if truncated && by == "" {
@@ -182,15 +178,22 @@ func (d *deps) query(ctx context.Context, a sqlArgs) (any, error) {
 		}
 		if truncated {
 			out["truncated_by"] = by
-			out["note"] = fmt.Sprintf("%d of %d rows returned (stopped by %s). Narrow the query with WHERE, aggregate in SQL, or raise max_rows up to %d.",
-				len(rows), res.TotalRows, by, d.cfg.HardMaxRows)
+			hint := fmt.Sprintf("Narrow the query with WHERE, aggregate in SQL, or raise max_rows up to %d.", d.cfg.HardMaxRows)
+			if by == "max_bytes" {
+				hint = "Select fewer or narrower columns, narrow the query with WHERE, or aggregate in SQL; the byte budget is the operator's [results] max_bytes."
+			}
+			out["note"] = fmt.Sprintf("%d of %d rows returned (stopped by %s). %s", len(rows), res.TotalRows, by, hint)
 		}
 		if len(warnings) > 0 {
 			out["warnings"] = warnings
 		}
 		return out
 	}
-	return fitToBudget(rows, truncated, by, d.cfg.MaxBytes, build), nil
+	out := fitToBudget(rows, truncated, by, d.cfg.MaxBytes, build)
+	d.logQuery("ok", a.Query, res.StatementType, res.BytesProcessed, "", map[string]any{
+		"job_id": res.JobID, "rows": out["returned_rows"], "total_rows": res.TotalRows, "bytes_billed": res.BytesBilled, "ms": time.Since(start).Milliseconds(),
+	})
+	return out, nil
 }
 
 func asCode(err error) string {

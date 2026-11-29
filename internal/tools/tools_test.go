@@ -689,7 +689,7 @@ func TestTheWholeResponseStaysUnderMaxBytes(t *testing.T) {
 	}
 	n := len(m["rows"].([]any))
 	if n < 1 || n >= 20 || m["returned_rows"] != float64(n) || m["truncated_by"] != "max_bytes" ||
-		!strings.HasPrefix(m["note"].(string), fmt.Sprintf("%d of 20 rows returned (stopped by max_bytes)", n)) {
+		m["note"] != fmt.Sprintf("%d of 20 rows returned (stopped by max_bytes). Select fewer or narrower columns, narrow the query with WHERE, or aggregate in SQL; the byte budget is the operator's [results] max_bytes.", n) {
 		t.Errorf("%d rows, %v %v %v", n, m["returned_rows"], m["truncated_by"], m["note"])
 	}
 }
@@ -721,5 +721,27 @@ func TestQueryRowsArriveUnescaped(t *testing.T) {
 	text, isErr := h.call("query", `{"query":"SELECT email FROM p.d.t"}`)
 	if isErr || !strings.Contains(text, `"email":"a<b&c>"`) || strings.Contains(text, "u003c") {
 		t.Errorf("isError %v, %s", isErr, text)
+	}
+}
+
+// A single row wider than the budget is not returned: the response says it
+// stopped at max_bytes with none of the rows.
+func TestARowWiderThanTheBudgetIsNotReturned(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.MaxBytes = envelopeReserve + 512
+	h.fake.reply("DRYRUN", "/projects/billing/jobs", 200, dryRunOK)
+	h.fake.reply("GET", "/projects/p/datasets/d/tables/t", 200, `{}`)
+	h.fake.reply("INSERT", "/projects/billing/jobs", 200, `{"jobReference":{"projectId":"billing","jobId":"bqmcp-test-1","location":"US"},"status":{"state":"RUNNING"}}`)
+	h.fake.reply("GET", "/projects/billing/queries/bqmcp-test-1", 200, `{"jobReference":{"jobId":"bqmcp-test-1","location":"US"},"jobComplete":true,
+		"schema":{"fields":[{"name":"blob","type":"STRING"}]},"rows":[{"f":[{"v":"`+strings.Repeat("x", 8<<10)+`"}]}],"totalRows":"1","totalBytesProcessed":"1000"}`)
+	h.fake.reply("GET", "/projects/billing/jobs/bqmcp-test-1", 200, `{"statistics":{"query":{"statementType":"SELECT","totalBytesBilled":"10485760","cacheHit":false,"totalSlotMs":"3"}}}`)
+	text, isErr := h.call("query", `{"query":"SELECT blob FROM p.d.t"}`)
+	if isErr || int64(len(text)) > h.cfg.MaxBytes {
+		t.Fatalf("isError %v, %d bytes", isErr, len(text))
+	}
+	var m map[string]any
+	_ = json.Unmarshal([]byte(text), &m)
+	if len(m["rows"].([]any)) != 0 || m["truncated_by"] != "max_bytes" || m["total_rows"] != float64(1) {
+		t.Errorf("%v", m)
 	}
 }

@@ -15,8 +15,10 @@ const envelopeReserve = 4 << 10
 // the serialised response). The shaper stops paging with envelopeReserve kept
 // for what is not a row; a wide schema, the note or the warnings can need
 // more, so the response is measured as it will be written and rows are taken
-// off the end, marked truncated by max_bytes, until it fits. When the rest
-// alone is over the budget the response carries no rows and says so.
+// off the end, marked truncated by max_bytes, until it fits — a single row
+// wider than the budget included. When the rest alone (a wide schema) is over
+// the budget, the response is the one that goes over it: it carries no rows,
+// and if there were rows it is marked truncated by max_bytes.
 func fitToBudget(rows []json.RawMessage, truncated bool, by string, maxBytes int64,
 	build func([]json.RawMessage, bool, string) map[string]any) map[string]any {
 	out := build(rows, truncated, by)

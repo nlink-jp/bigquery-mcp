@@ -34,7 +34,12 @@ routing decision.
      `invalid_arguments`.
    - `[results] max_bytes` (1 MiB): a byte budget for the serialised
      response. Rows are appended while the running size stays under it; the
-     first row that would cross it ends the result.
+     first row that would cross it ends the result. (Amended by ADR-0006,
+     2026-11-29: the whole response is then measured as written and rows
+     come off the end until it fits, so a wide schema cannot take it over,
+     and a single row wider than the budget is not returned. Only when what
+     is not a row is over the budget by itself does the response exceed it,
+     with no rows.)
    Hitting either sets `truncated: true`, names the cause in
    `truncated_by` (`max_rows` or `max_bytes`), and reports `total_rows`
    from BigQuery's own count. There is no path that drops rows silently.

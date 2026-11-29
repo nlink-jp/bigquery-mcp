@@ -51,7 +51,10 @@
   a fixed 4 KiB, so a wide schema (or the note and warnings) could take the
   response past the budget ADR-0003 sets for it. The response is measured as
   written and rows come off the end, `truncated_by: "max_bytes"`, until it
-  fits; when the rest alone is over, no rows are returned.
+  fits — a single row wider than the budget included, which used to be
+  returned whatever its size; when the rest alone is over, no rows are
+  returned. A result stopped by `max_bytes` no longer suggests raising
+  `max_rows`, and the query log counts the rows returned.
 
 ### Dependencies
 
