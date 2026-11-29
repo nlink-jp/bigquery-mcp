@@ -3,59 +3,20 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"testing"
 	"time"
 
-	"github.com/nlink-jp/mcp"
 	"github.com/nlink-jp/mcp/client"
-
-	"github.com/nlink-jp/bigquery-mcp/internal/mcpserver"
-	"github.com/nlink-jp/bigquery-mcp/internal/transport"
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/tooltest"
 )
 
-// openServer serves the server build returns over pipes and opens it with
-// nlink-jp/mcp's client, the way a dual-era MCP client does
-// (server-migration §6): nothing here writes the handshake by hand. The
-// server must return from Serve once the client closes.
-func openServer(t *testing.T, build func(*transport.StdioTransport) *mcpserver.Server) *client.Client {
+// openServer serves the server build returns over a pipe and opens it with
+// nlink-jp/mcp's client, the way a dual-era MCP client does (mcptool's
+// tooltest): nothing here writes the handshake by hand.
+func openServer(t *testing.T, build func(testing.TB) *mcptool.Server) *client.Client {
 	t.Helper()
-	inR, inW := io.Pipe()
-	outR, outW := io.Pipe()
-	srv := build(transport.NewStdioTransport(inR, outW))
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		done <- srv.Serve(ctx)
-		_ = outW.Close()
-	}()
-	kill := func() { _ = inW.Close(); _ = outR.Close() }
-	conn, err := client.NewLineConn(outR, inW, kill, client.LineOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	octx, ocancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer ocancel()
-	cl, err := client.Open(octx, conn, client.Options{Client: mcp.Implementation{Name: "test", Version: "0"}})
-	if err != nil {
-		kill()
-		cancel()
-		t.Fatalf("open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cl.Close()
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Errorf("Serve: %v", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Error("Serve did not return after the client closed")
-		}
-		cancel()
-		kill()
-	})
-	return cl
+	return tooltest.Open(t, build)
 }
 
 // listTools returns the tools/list entries as the server sent them.

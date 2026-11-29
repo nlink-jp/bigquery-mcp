@@ -145,9 +145,13 @@ a parameterised filter may not prune at dry-run time.
 ### Errors
 
 Every error is one JSON object with a stable `code`, a `message` that says
-what to change, `retryable` (always present; when true the server already
-retried once), and `details` (BigQuery's reason and location, the job id,
-the estimate and the budget). The full table is in `get_usage`.
+what to change, `retryable` (written only when true: the server already
+retried once; absent means a retry cannot help), and `details` (BigQuery's
+reason and location, the job id, the estimate and the budget; for an
+argument error, `details.argument` names it). Arguments are decoded
+strictly: an unknown name (names match exactly, case included) or a wrong
+type is `invalid_arguments`, a required one left out `missing_argument`.
+The full table is in `get_usage`.
 
 ## Notes
 

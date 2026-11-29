@@ -106,7 +106,7 @@ make build      # → dist/bigquery-mcp（`go build` を直接使わない）
 
 ### エラー
 
-全エラーは 1 つの JSON オブジェクトで、安定した `code`、何を変えるかを言う `message`、常に存在する `retryable`（true ならサーバーが既に 1 回再試行済み）、`details`（BigQuery の reason と location、ジョブ ID、推定値と予算）を持ちます。完全な表は `get_usage` にあります。
+全エラーは 1 つの JSON オブジェクトで、安定した `code`、何を変えるかを言う `message`、true のときだけ書く `retryable`（サーバーが既に 1 回再試行済み。無ければ再試行しても変わらない）、`details`（BigQuery の reason と location、ジョブ ID、推定値と予算。引数の誤りでは `details.argument` に引数の名前）を持ちます。引数は厳格に読みます。未知の名前（大文字小文字まで正確に照合します）・型の誤りは `invalid_arguments`、必須の引数の欠けは `missing_argument` です。完全な表は `get_usage` にあります。
 
 ## 注記
 

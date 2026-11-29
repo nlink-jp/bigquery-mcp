@@ -16,7 +16,7 @@
 
 ## 決定
 
-1. **全ツールエラーは `isError` 結果の text content に載る 1 つの JSON オブジェクト:** `code`（下表の安定したスラグ）、`message`（何を変えるかを 1〜2 文で）、`retryable`（常に存在、省略しない）、`details`（機械可読な文脈）。
+1. **全ツールエラーは `isError` 結果の text content に載る 1 つの JSON オブジェクト:** `code`（下表の安定したスラグ）、`message`（何を変えるかを 1〜2 文で）、`retryable`（常に存在、省略しない — ADR-0006 で置き換え: true のときだけ書く）、`details`（機械可読な文脈）。
 2. **reason 表は 1 つ。** `internal/bq/errors.go` が BigQuery の `reason` から `{code, retryable, hint}` への唯一の写像を持ち、`toolerr.Codes` がコードの唯一の文書化された一覧を持つ。`get_usage` はその一覧を描画し、テストは写像が生成しうる全コードがそこにあることを検査する。判定は reason が先で、HTTP ステータスは補助に過ぎない。BigQuery は IAM 不足と同様に quota やレート制限にも 403 を返すからである。表:
 
    | code | 由来 | retryable |

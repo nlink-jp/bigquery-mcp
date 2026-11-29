@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
 )
 
@@ -237,7 +239,7 @@ func TestQueryCancelledAtJobsGetIsNotAResult(t *testing.T) {
 	if err == nil {
 		t.Fatalf("a call cancelled at jobs.get returned %+v", res)
 	}
-	if te, ok := err.(*toolerr.Error); !ok || te.Code != toolerr.CodeTimeout {
+	if te, ok := err.(*mcptool.Error); !ok || te.Code != toolerr.CodeTimeout {
 		t.Errorf("err = %v, want the cancellation", err)
 	}
 }
@@ -401,7 +403,7 @@ func TestACancelledRetryIsTheCancellation(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":{"code":503,"message":"backend","errors":[{"reason":"backendError"}]}}`))
 	}
 	_, err := c.DryRun(ctx, "SELECT 1", nil)
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeTimeout || !strings.Contains(te.Message, "cancelled") {
 		t.Fatalf("err = %v, want the cancellation", err)
 	}

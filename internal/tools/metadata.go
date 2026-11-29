@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
-	"github.com/nlink-jp/bigquery-mcp/internal/mcpserver"
 )
 
-var listDatasetsTool = mcpserver.Tool{
+var listDatasetsTool = mcptool.Tool{
 	Name:        "list_datasets",
 	Description: "List the datasets of a project (the billing project when omitted). Discovery only: nothing is billed and IAM decides what is visible.",
 	InputSchema: json.RawMessage(`{"type":"object","properties":{
@@ -21,11 +22,7 @@ type listDatasetsArgs struct {
 	Project string `json:"project"`
 }
 
-func (d *deps) listDatasets(ctx context.Context, args json.RawMessage) (any, error) {
-	var a listDatasetsArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) listDatasets(ctx context.Context, a listDatasetsArgs) (any, error) {
 	ds, err := d.client.ListDatasets(ctx, a.Project)
 	if err != nil {
 		return nil, err
@@ -40,7 +37,7 @@ func (d *deps) listDatasets(ctx context.Context, args json.RawMessage) (any, err
 	return map[string]any{"project": project, "datasets": ds, "count": len(ds)}, nil
 }
 
-var listTablesTool = mcpserver.Tool{
+var listTablesTool = mcptool.Tool{
 	Name:        "list_tables",
 	Description: "List the tables and views of a dataset with their kind and partition column. Discovery only; nothing is billed.",
 	InputSchema: json.RawMessage(`{"type":"object","properties":{
@@ -54,11 +51,7 @@ type listTablesArgs struct {
 	Project string `json:"project"`
 }
 
-func (d *deps) listTables(ctx context.Context, args json.RawMessage) (any, error) {
-	var a listTablesArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) listTables(ctx context.Context, a listTablesArgs) (any, error) {
 	if err := required("dataset", a.Dataset); err != nil {
 		return nil, err
 	}
@@ -76,7 +69,7 @@ func (d *deps) listTables(ctx context.Context, args json.RawMessage) (any, error
 	return map[string]any{"project": project, "dataset": a.Dataset, "tables": ts, "count": len(ts)}, nil
 }
 
-var describeTableTool = mcpserver.Tool{
+var describeTableTool = mcptool.Tool{
 	Name:        "describe_table",
 	Description: "Describe a table: schema (nested fields included), partition column and kind, clustering, row count, size, partition expiration and timestamps. Read this before writing SQL against a table: filtering on the partition column is what keeps a query inside the budget.",
 	InputSchema: json.RawMessage(`{"type":"object","properties":{
@@ -100,11 +93,7 @@ type partitionOut struct {
 	RequireFilter  bool    `json:"require_filter"`
 }
 
-func (d *deps) describeTable(ctx context.Context, args json.RawMessage) (any, error) {
-	var a describeTableArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) describeTable(ctx context.Context, a describeTableArgs) (any, error) {
 	if err := required("dataset", a.Dataset); err != nil {
 		return nil, err
 	}

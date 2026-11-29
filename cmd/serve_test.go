@@ -1,17 +1,24 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/nlink-jp/mcp"
 	"github.com/nlink-jp/mcp/client"
+	"github.com/nlink-jp/mcptool/serve"
+
+	"github.com/nlink-jp/bigquery-mcp/internal/config"
 )
 
 // withConfig points serve at a config file holding only a billing project,
@@ -39,10 +46,10 @@ func withStreams(t *testing.T, in io.Reader, out io.Writer) {
 // open (server-migration §2), and both are the ones registered.
 func TestASignalEndsTheServer(t *testing.T) {
 	withConfig(t)
-	orig := notifyContext
-	t.Cleanup(func() { notifyContext = orig })
+	orig := serve.NotifyContext
+	t.Cleanup(func() { serve.NotifyContext = orig })
 	var registered []os.Signal
-	notifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
+	serve.NotifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
 		registered = sigs
 		ctx, cancel := context.WithCancel(parent)
 		go func() { time.Sleep(100 * time.Millisecond); cancel() }() // the signal arrives
@@ -107,4 +114,23 @@ func TestServeOpensWithTheModuleClient(t *testing.T) {
 		t.Fatal("the server did not end when stdin closed")
 	}
 	_ = outR.Close()
+}
+
+type brokenStdin struct{}
+
+func (brokenStdin) Read([]byte) (int, error) { return 0, errors.New("broken stdin") }
+
+// The repository's logger is the one mcptool writes to: a protocol warning
+// lands there (stderr or the configured log file).
+func TestTheServerLogsThroughTheRepositorysLogger(t *testing.T) {
+	var log bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	ms, err := newServer(logger, nil, config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = serve.Run(context.Background(), ms, serve.Options{Stdin: brokenStdin{}, Stdout: io.Discard})
+	if !strings.Contains(log.String(), "reading stdin failed") {
+		t.Errorf("log = %q, want the protocol layer's warning", log.String())
+	}
 }

@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
 	"github.com/nlink-jp/bigquery-mcp/internal/config"
-	"github.com/nlink-jp/bigquery-mcp/internal/mcpserver"
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
-	"github.com/nlink-jp/bigquery-mcp/internal/transport"
 )
 
 // fakeBQ scripts BigQuery responses per "METHOD path" and records calls.
@@ -89,9 +89,14 @@ func (h *harness) call(tool string, args string) (string, bool) {
 	client := bq.NewForTest(srv.URL, srv.Client(), h.cfg.ProjectID, h.cfg.Location)
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	cl := openServer(h.t, func(tr *transport.StdioTransport) *mcpserver.Server {
-		s := mcpserver.New("bigquery-mcp", "test", tr, logger)
-		Register(s, client, h.cfg, logger)
+	cl := openServer(h.t, func(t testing.TB) *mcptool.Server {
+		s, err := mcptool.New(mcptool.Info{Name: "bigquery-mcp", Version: "test"}, mcptool.Options{Logger: logger})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Register(s, client, h.cfg, logger); err != nil {
+			t.Fatal(err)
+		}
 		return s
 	})
 	return callText(h.t, cl, tool, args)
@@ -116,8 +121,9 @@ func (h *harness) expectError(tool, args, code string) map[string]any {
 	if m["code"] != code {
 		h.t.Fatalf("expected code %s, got %v (%v)", code, m["code"], m["message"])
 	}
-	if _, ok := m["retryable"]; !ok {
-		h.t.Fatalf("retryable must always be present: %v", m)
+	// retryable is written only when true (ADR-0006): absent means false.
+	if r, ok := m["retryable"]; ok && r != true {
+		h.t.Fatalf("retryable is written but not true: %v", m)
 	}
 	return m
 }
@@ -213,7 +219,7 @@ func TestGateRefusesOverBudget(t *testing.T) {
 	h.fake.reply("DRYRUN", "/projects/billing/jobs", 200, strings.Replace(dryRunOK, `"totalBytesProcessed":"1000"`, `"totalBytesProcessed":"10485761"`, 1)) // one byte over: rounds up to 11 MiB
 	m := h.expectError("query", `{"query":"SELECT * FROM p.d.t"}`, toolerr.CodeBudgetExceeded)
 	d := m["details"].(map[string]any)
-	if d["bytes_processed"] != float64(10485761) || d["bytes_billed_estimate"] != float64(11<<20) || d["budget_bytes"] != float64(config.MinBytesBilled) || m["retryable"] != false {
+	if d["bytes_processed"] != float64(10485761) || d["bytes_billed_estimate"] != float64(11<<20) || d["budget_bytes"] != float64(config.MinBytesBilled) || m["retryable"] != nil {
 		t.Errorf("%v", m)
 	}
 	if h.fake.count("INSERT /projects/billing/jobs") != 0 {
@@ -298,8 +304,12 @@ func TestMaxRowsCeilingAndUnknownArgument(t *testing.T) {
 		t.Errorf("%v", m)
 	}
 	h.expectError("query", `{"query":"SELECT 1","max_row":5}`, toolerr.CodeInvalidArguments)
-	h.expectError("query", `{}`, toolerr.CodeInvalidArguments)
-	h.expectError("dry_run", `{"query":"SELECT 1","max_rows":5}`, toolerr.CodeInvalidArguments)
+	if m := h.expectError("query", `{}`, toolerr.CodeMissingArgument); m["details"].(map[string]any)["argument"] != "query" {
+		t.Errorf("missing query: %v", m)
+	}
+	if m := h.expectError("dry_run", `{"query":"SELECT 1","max_rows":5}`, toolerr.CodeInvalidArguments); m["message"] != `unknown argument "max_rows"` {
+		t.Errorf("dry_run max_rows: %v", m)
+	}
 	if len(h.fake.calls) != 0 {
 		t.Errorf("argument errors must not reach BigQuery: %v", h.fake.calls)
 	}
@@ -332,7 +342,7 @@ func TestBigQueryErrorsPassThroughContract(t *testing.T) {
 	h := newHarness(t)
 	h.fake.reply("DRYRUN", "/projects/billing/jobs", 403, `{"error":{"code":403,"message":"Access Denied: Table p:d.t","errors":[{"reason":"accessDenied"}]}}`)
 	m := h.expectError("query", `{"query":"SELECT 1 FROM p.d.t"}`, toolerr.CodeAccessDenied)
-	if m["retryable"] != false || m["details"].(map[string]any)["reason"] != "accessDenied" {
+	if m["retryable"] != nil || m["details"].(map[string]any)["reason"] != "accessDenied" {
 		t.Errorf("%v", m)
 	}
 	h.fake.reply("DRYRUN", "/projects/billing/jobs", 400, `{"error":{"code":400,"message":"Syntax error: Unexpected end of script at [1:7]","errors":[{"reason":"invalidQuery","location":"query"}]}}`)
@@ -405,7 +415,12 @@ func TestDescribeTable(t *testing.T) {
 	if len(sch) != 2 || len(sch[1].(map[string]any)["fields"].([]any)) != 1 {
 		t.Errorf("schema = %v", sch)
 	}
-	h.expectError("describe_table", `{"dataset":"d"}`, toolerr.CodeInvalidArguments)
+	if m := h.expectError("describe_table", `{"dataset":"d"}`, toolerr.CodeMissingArgument); m["message"] != `missing required argument "table"` {
+		t.Errorf("missing table: %v", m)
+	}
+	if m := h.expectError("describe_table", `{"dataset":"d","table":"  "}`, toolerr.CodeInvalidArguments); m["message"] != "table is required" || m["details"].(map[string]any)["argument"] != "table" {
+		t.Errorf("blank table: %v", m)
+	}
 }
 
 func TestListDatasetsAndTables(t *testing.T) {
@@ -502,12 +517,14 @@ func TestACallCancelledAtThePartitionLookupStops(t *testing.T) {
 			defer srv.Close()
 			d := &deps{client: bq.NewForTest(srv.URL, srv.Client(), h.cfg.ProjectID, h.cfg.Location), cfg: h.cfg,
 				logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-			fn := d.query
+			var out any
+			var err error
 			if tool == "dry_run" {
-				fn = d.dryRun
+				out, err = d.dryRun(ctx, dryRunArgs{Query: "SELECT email FROM p.d.t"})
+			} else {
+				out, err = d.query(ctx, sqlArgs{Query: "SELECT email FROM p.d.t"})
 			}
-			out, err := fn(ctx, json.RawMessage(`{"query":"SELECT email FROM p.d.t"}`))
-			var te *toolerr.Error
+			var te *mcptool.Error
 			if !errors.As(err, &te) || te.Code != toolerr.CodeTimeout {
 				t.Fatalf("%s = %v, %v; want the cancellation", tool, out, err)
 			}
@@ -515,5 +532,31 @@ func TestACallCancelledAtThePartitionLookupStops(t *testing.T) {
 				t.Errorf("a cancelled %s inserted %d jobs", tool, n)
 			}
 		})
+	}
+}
+
+// Every refusal made before BigQuery is asked, answered whole: code, message
+// and details. None of them reaches the fake.
+func TestRefusalsAreAnsweredWhole(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct{ tool, args, want string }{
+		{"list_tables", `{}`, `{"code":"missing_argument","message":"missing required argument \"dataset\"","details":{"argument":"dataset"}}`},
+		{"list_tables", `{"dataset":" "}`, `{"code":"invalid_arguments","message":"dataset is required","details":{"argument":"dataset"}}`},
+		{"describe_table", `{"dataset":"d","table":""}`, `{"code":"invalid_arguments","message":"table is required","details":{"argument":"table"}}`},
+		{"query", `{"query":"\t"}`, `{"code":"invalid_arguments","message":"query is required","details":{"argument":"query"}}`},
+		{"dry_run", `{"query":""}`, `{"code":"invalid_arguments","message":"query is required","details":{"argument":"query"}}`},
+		{"query", `{"query":"SELECT 1","max_rows":0}`, `{"code":"invalid_arguments","message":"max_rows must be at least 1","details":{"argument":"max_rows"}}`},
+		{"query", `{"query":"SELECT 1","max_rows":999999}`, `{"code":"invalid_arguments","message":"max_rows 999999 is above this server's ceiling of 50000; aggregate or filter in SQL instead","details":{"argument":"max_rows","hard_max_rows":50000}}`},
+		{"dry_run", `{"query":"SELECT 1","max_rows":5}`, `{"code":"invalid_arguments","message":"unknown argument \"max_rows\"","details":{"argument":"max_rows"}}`},
+		{"query", `{"query":"SELECT @a","params":{"a":[1]}}`, `{"code":"invalid_arguments","message":"params.a must be a string, number, boolean, or {\"type\": ..., \"value\": ...} (arrays and structs are not supported in v1)","details":{"argument":"params"}}`},
+		{"query", `{"query":"SELECT @a","params":{"a":{"type":"STRUCT","value":"x"}}}`, `{"code":"invalid_arguments","message":"params.a: type \"STRUCT\" is not a supported scalar type (BIGNUMERIC, BOOL, BYTES, DATE, DATETIME, FLOAT64, GEOGRAPHY, INT64, JSON, NUMERIC, STRING, TIME, TIMESTAMP)","details":{"argument":"params"}}`},
+		{"query", `{"query":"SELECT @a","params":{"a":{"type":"DATE","value":[1]}}}`, `{"code":"invalid_arguments","message":"params.a: value must be a string, number or boolean","details":{"argument":"params"}}`},
+	} {
+		if text, isErr := h.call(tc.tool, tc.args); !isErr || text != tc.want {
+			t.Errorf("%s %s:\n got %s\nwant %s", tc.tool, tc.args, text, tc.want)
+		}
+	}
+	if len(h.fake.calls) != 0 {
+		t.Errorf("a refusal reached BigQuery: %v", h.fake.calls)
 	}
 }

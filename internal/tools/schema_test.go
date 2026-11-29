@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/tooltest"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/config"
-	"github.com/nlink-jp/bigquery-mcp/internal/mcpserver"
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
-	"github.com/nlink-jp/bigquery-mcp/internal/transport"
 )
 
 // listedTool is one entry of a tools/list reply.
@@ -28,11 +29,7 @@ type listedTool struct {
 func registeredTools(t *testing.T) []listedTool {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	cl := openServer(t, func(tr *transport.StdioTransport) *mcpserver.Server {
-		srv := mcpserver.New("bigquery-mcp", "test", tr, logger)
-		Register(srv, nil, config.Default(), logger)
-		return srv
-	})
+	cl := openServer(t, newTestServer(logger))
 	var out []listedTool
 	for _, raw := range listTools(t, cl) {
 		var lt listedTool
@@ -55,9 +52,9 @@ func registeredTools(t *testing.T) []listedTool {
 // a struct here reads the top-level key only, so the nested one cannot
 // accidentally satisfy this test.
 //
-// The server half of the contract is real too: parseArgs sets
-// DisallowUnknownFields, and TestUnknownArgumentIsRejected exercises it end
-// to end.
+// The server half of the contract is real too: mcptool refuses an
+// undeclared name before the tool runs, and TestUnknownArgumentIsRejected
+// exercises it end to end.
 func TestEveryToolSchemaIsClosed(t *testing.T) {
 	tools := registeredTools(t)
 	// Vacuity guard: with an empty list every assertion below passes without
@@ -128,7 +125,7 @@ func TestParamsObjectStaysOpen(t *testing.T) {
 
 // TestUnknownArgumentIsRejected proves the strictness is real and not merely
 // declared: the closed schema stops a typo at a validating client, and
-// parseArgs' DisallowUnknownFields stops it here, for any caller that speaks
+// mcptool's decoding stops it here, for any caller that speaks
 // JSON-RPC directly. A misspelled max_rows must not silently fall back to the
 // configured default.
 func TestUnknownArgumentIsRejected(t *testing.T) {
@@ -168,31 +165,24 @@ func TestEveryToolRefusesAnUndeclaredArgumentByName(t *testing.T) {
 	}
 }
 
-// argNames follows what the decode target declares: an explicit json name
-// exactly; a field with no name (or ",omitempty") in any case, as
-// encoding/json reads it; an embedded struct's fields; a map, anything.
-func TestArgNamesFollowsTheTarget(t *testing.T) {
-	type inner struct {
-		Shared string `json:"shared"`
-	}
-	type target struct {
-		inner
-		Named   string `json:"named"`
-		Untag   string
-		Omit    string `json:",omitempty"`
-		Skipped string `json:"-"`
-	}
-	ok := argNames(&target{})
-	for name, want := range map[string]bool{
-		"named": true, "Named": false, "shared": true,
-		"untag": true, "Untag": true, "omit": true, "OMIT": true,
-		"Skipped": false, "-": false, "other": false,
-	} {
-		if got := ok(name); got != want {
-			t.Errorf("%q: %v, want %v", name, got, want)
+// newTestServer is the production registry on a server with a nil client.
+func newTestServer(logger *slog.Logger) func(testing.TB) *mcptool.Server {
+	return func(t testing.TB) *mcptool.Server {
+		ms, err := mcptool.New(mcptool.Info{Name: "bigquery-mcp", Version: "test"}, mcptool.Options{Logger: logger})
+		if err != nil {
+			t.Fatal(err)
 		}
+		if err := Register(ms, nil, config.Default(), logger); err != nil {
+			t.Fatal(err)
+		}
+		return ms
 	}
-	if !argNames(&map[string]any{})("anything") {
-		t.Error("a map target must not refuse names")
-	}
+}
+
+// ADR-030 §7: the real tools against the three probe clients, and ADR-021
+// §10's schema contract (no tool returns a path; no retired spelling).
+func TestTheProbesAndTheSchemaContract(t *testing.T) {
+	build := newTestServer(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	tooltest.ProbeMatrix(t, build)
+	tooltest.SchemaContract(t, build(t), tooltest.Contract{})
 }

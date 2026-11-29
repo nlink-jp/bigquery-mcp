@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -9,11 +8,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
 )
-
-func bytesReader(b []byte) *bytes.Reader { return bytes.NewReader(b) }
 
 // scalarParamTypes are the BigQuery scalar parameter types accepted in
 // the explicit {type, value} form.
@@ -72,8 +71,8 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 	case json.Unmarshal(v, &explicit) == nil && explicit.Type != "":
 		t := strings.ToUpper(explicit.Type)
 		if !scalarParamTypes[t] {
-			return "", "", toolerr.Newf(toolerr.CodeInvalidArguments,
-				"params.%s: type %q is not a supported scalar type (%s)", name, explicit.Type, strings.Join(sortedKeys(scalarParamTypes), ", "))
+			return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments,
+				"params.%s: type %q is not a supported scalar type (%s)", name, explicit.Type, strings.Join(sortedKeys(scalarParamTypes), ", ")).With("argument", "params")
 		}
 		var vs string
 		if json.Unmarshal(explicit.Value, &vs) == nil {
@@ -87,10 +86,10 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		if json.Unmarshal(explicit.Value, &vb) == nil {
 			return t, strconv.FormatBool(vb), nil
 		}
-		return "", "", toolerr.Newf(toolerr.CodeInvalidArguments, "params.%s: value must be a string, number or boolean", name)
+		return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments, "params.%s: value must be a string, number or boolean", name).With("argument", "params")
 	}
-	return "", "", toolerr.Newf(toolerr.CodeInvalidArguments,
-		"params.%s must be a string, number, boolean, or {\"type\": ..., \"value\": ...} (arrays and structs are not supported in v1)", name)
+	return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments,
+		"params.%s must be a string, number, boolean, or {\"type\": ..., \"value\": ...} (arrays and structs are not supported in v1)", name).With("argument", "params")
 }
 
 func sortedKeys(m map[string]bool) []string {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
-	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
+	"github.com/nlink-jp/mcptool"
 	"github.com/spf13/cobra"
 )
 
@@ -69,7 +69,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 }
 
 func describe(err error) string {
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if errors.As(err, &te) {
 		return fmt.Sprintf("[%s] %s", te.Code, te.Message)
 	}

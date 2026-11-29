@@ -6,22 +6,20 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nlink-jp/bigquery-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
 )
 
-var getUsageTool = mcpserver.Tool{
+var getUsageTool = mcptool.Tool{
 	Name:        "get_usage",
 	Description: "Full reference for bigquery-mcp: the workflow, what the gate refuses, the result caps, and the error-recovery table. Call this before your first query.",
 	InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 }
 
-func (d *deps) getUsage(ctx context.Context, args json.RawMessage) (any, error) {
+func (d *deps) getUsage(ctx context.Context) (any, error) {
 	// It takes no argument, and refuses one, as every tool does: a call that
 	// sent something meant something else (organization ADR-021 §4).
-	if err := parseArgs(args, &struct{}{}); err != nil {
-		return nil, err
-	}
 	allow := "(none — every dataset the credentials can read)"
 	if len(d.cfg.Datasets) > 0 {
 		allow = strings.Join(d.cfg.Datasets, ", ")
@@ -29,7 +27,7 @@ func (d *deps) getUsage(ctx context.Context, args json.RawMessage) (any, error) 
 	text := fmt.Sprintf(usageTemplate,
 		d.client.Project(), humanBytes(d.cfg.MaxBytesBilled), d.cfg.JobTimeout, allow,
 		d.cfg.DefaultMaxRows, d.cfg.HardMaxRows, humanBytes(d.cfg.MaxBytes), errorTable())
-	return mcpserver.RawResult{Content: []mcpserver.ContentBlock{{Type: "text", Text: text}}}, nil
+	return mcptool.Text(text), nil
 }
 
 // errorTable renders toolerr.Codes — the one documented list (ADR-0004).
@@ -98,8 +96,9 @@ max_rows.
 
 ## Errors
 
-Every error is JSON: ` + "`{code, message, retryable, details}`" + `. When
-` + "`retryable`" + ` is true the server already retried once; try again later
-or report it. When it is false, retrying the same call cannot help.
+Every error is JSON on one line: ` + "`{code, message, details, retryable}`" + `.
+` + "`retryable`" + ` appears only when true: the server already retried once; try
+again later or report it. When it is absent, retrying the same call cannot
+help. For an argument error, details.argument names the argument.
 
 %s`

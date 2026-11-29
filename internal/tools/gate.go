@@ -3,6 +3,8 @@ package tools
 import (
 	"strings"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
 	"github.com/nlink-jp/bigquery-mcp/internal/config"
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
@@ -24,15 +26,15 @@ func billedEstimate(dry *bq.DryRunResult) int64 {
 }
 
 // gate is the three checks of ADR-0002, in order. It returns nil when the
-// query may run. The verdict is a *toolerr.Error so dry_run can render it
+// query may run. The verdict is a *mcptool.Error so dry_run can render it
 // as data and query can return it as the error.
-func gate(cfg *config.Config, dry *bq.DryRunResult) *toolerr.Error {
+func gate(cfg *config.Config, dry *bq.DryRunResult) *mcptool.Error {
 	if dry.StatementType != "SELECT" {
 		st := dry.StatementType
 		if st == "" {
 			st = "(unknown)"
 		}
-		return toolerr.Newf(toolerr.CodeStatementNotAllowed,
+		return mcptool.Errorf(toolerr.CodeStatementNotAllowed,
 			"only SELECT statements run here; BigQuery classified this statement as %s. Rewrite it as a single SELECT (no scripts, DML, DDL or EXPORT)", st).
 			WithDetails(map[string]any{"statement_type": dry.StatementType})
 	}
@@ -51,7 +53,7 @@ func gate(cfg *config.Config, dry *bq.DryRunResult) *toolerr.Error {
 		}
 	}
 	if billed := billedEstimate(dry); billed > cfg.MaxBytesBilled {
-		return toolerr.Newf(toolerr.CodeBudgetExceeded,
+		return mcptool.Errorf(toolerr.CodeBudgetExceeded,
 			"the dry run estimates %s processed (about %s billed) but the budget is %s; nothing ran. Filter on the partition column, select fewer columns, or aggregate — LIMIT does not reduce scanned bytes. The operator can raise [budget] max_bytes_billed",
 			humanBytes(dry.TotalBytesProcessed), humanBytes(billed), humanBytes(cfg.MaxBytesBilled)).
 			WithDetails(map[string]any{"bytes_processed": dry.TotalBytesProcessed, "bytes_billed_estimate": billed, "budget_bytes": cfg.MaxBytesBilled, "accuracy": dry.Accuracy})
@@ -59,8 +61,8 @@ func gate(cfg *config.Config, dry *bq.DryRunResult) *toolerr.Error {
 	return nil
 }
 
-func notAllowed(cfg *config.Config, kind, name string) *toolerr.Error {
-	return toolerr.Newf(toolerr.CodeDatasetNotAllowed,
+func notAllowed(cfg *config.Config, kind, name string) *mcptool.Error {
+	return mcptool.Errorf(toolerr.CodeDatasetNotAllowed,
 		"%s %s is outside the datasets this server may read (%s); query only the allowed datasets or ask the operator to extend [access] datasets",
 		kind, name, strings.Join(cfg.Datasets, ", ")).
 		WithDetails(map[string]any{kind: name, "allowed": cfg.Datasets})

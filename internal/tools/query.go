@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/bq"
-	"github.com/nlink-jp/bigquery-mcp/internal/mcpserver"
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
 )
 
@@ -19,7 +20,7 @@ import (
 // TestParamsObjectStaysOpen pins it.
 const paramsSchema = `"params":{"type":"object","description":"Named query parameters referenced as @name in the SQL. A value is a string, number or boolean (typed as STRING, INT64/FLOAT64, BOOL), or {\"type\": \"DATE\", \"value\": \"2026-09-05\"} for the other scalar types (DATE, TIMESTAMP, DATETIME, TIME, NUMERIC, BIGNUMERIC, BYTES, GEOGRAPHY, JSON). Use literals, not parameters, for partition filters: a parameterised filter may not prune at dry-run time.","additionalProperties":true}`
 
-var dryRunTool = mcpserver.Tool{
+var dryRunTool = mcptool.Tool{
 	Name:        "dry_run",
 	Description: "Estimate a query without running it: bytes that would be processed, the statement type, the referenced tables, the result schema, and whether the query would pass this server's gate (SELECT only, dataset allowlist, byte budget). query runs the same check itself; call this to preview cost or to see why a query is refused.",
 	InputSchema: json.RawMessage(`{"type":"object","properties":{
@@ -34,14 +35,14 @@ type sqlArgs struct {
 	MaxRows *int                       `json:"max_rows"`
 }
 
-func (d *deps) dryRun(ctx context.Context, args json.RawMessage) (any, error) {
-	var a sqlArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
-	if a.MaxRows != nil {
-		return nil, toolerr.New(toolerr.CodeInvalidArguments, "dry_run takes no max_rows")
-	}
+// dryRunArgs is dry_run's arguments: query's, without max_rows — a dry run
+// returns no rows, so mcptool refuses a max_rows by name.
+type dryRunArgs struct {
+	Query  string                     `json:"query"`
+	Params map[string]json.RawMessage `json:"params"`
+}
+
+func (d *deps) dryRun(ctx context.Context, a dryRunArgs) (any, error) {
 	if err := required("query", a.Query); err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func (d *deps) dryRun(ctx context.Context, args json.RawMessage) (any, error) {
 	return out, nil
 }
 
-var queryTool = mcpserver.Tool{
+var queryTool = mcptool.Tool{
 	Name:        "query",
 	Description: "Run a read-only GoogleSQL query and return rows as column-keyed objects. The query is always dry-run first and refused unless it is a single SELECT, within the dataset allowlist, and within the byte budget; the run carries maximumBytesBilled and a job timeout. Rows stop at max_rows or the response byte budget, and the result then says truncated: true with total_rows — narrow the query or aggregate in SQL rather than paging through everything.",
 	InputSchema: json.RawMessage(`{"type":"object","properties":{
@@ -100,11 +101,7 @@ var queryTool = mcpserver.Tool{
 	},"required":["query"],"additionalProperties":false}`),
 }
 
-func (d *deps) query(ctx context.Context, args json.RawMessage) (any, error) {
-	var a sqlArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) query(ctx context.Context, a sqlArgs) (any, error) {
 	if err := required("query", a.Query); err != nil {
 		return nil, err
 	}
@@ -112,10 +109,10 @@ func (d *deps) query(ctx context.Context, args json.RawMessage) (any, error) {
 	if a.MaxRows != nil {
 		switch {
 		case *a.MaxRows < 1:
-			return nil, toolerr.New(toolerr.CodeInvalidArguments, "max_rows must be at least 1")
+			return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "max_rows must be at least 1").With("argument", "max_rows")
 		case *a.MaxRows > d.cfg.HardMaxRows:
-			return nil, toolerr.Newf(toolerr.CodeInvalidArguments, "max_rows %d is above this server's ceiling of %d; aggregate or filter in SQL instead", *a.MaxRows, d.cfg.HardMaxRows).
-				WithDetails(map[string]any{"hard_max_rows": d.cfg.HardMaxRows})
+			return nil, mcptool.Errorf(toolerr.CodeInvalidArguments, "max_rows %d is above this server's ceiling of %d; aggregate or filter in SQL instead", *a.MaxRows, d.cfg.HardMaxRows).
+				WithDetails(map[string]any{"argument": "max_rows", "hard_max_rows": d.cfg.HardMaxRows})
 		}
 		maxRows = *a.MaxRows
 	}
@@ -194,7 +191,7 @@ func (d *deps) query(ctx context.Context, args json.RawMessage) (any, error) {
 }
 
 func asCode(err error) string {
-	if te, ok := err.(*toolerr.Error); ok {
+	if te, ok := err.(*mcptool.Error); ok {
 		return te.Code
 	}
 	return "error"

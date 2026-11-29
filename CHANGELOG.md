@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The MCP tools run on the organization's tool-conventions module,
+  nlink-jp/mcptool** (ADR-0006, organization ADR-031): arguments are decoded
+  before a tool runs, the server is run by mcptool's `serve.Run`, and the
+  error type is mcptool's. What a client sees:
+  - **`retryable` is written only when true**; absent means false (it was
+    always written). ADR-0004's "always present" is superseded.
+  - **Argument errors name the argument** in `details.argument`.
+    `dataset`, `table` or `query` left out (or `null`) is
+    `missing_argument`, worded `missing required argument "…"` (it was
+    `invalid_arguments`, "… is required"); an empty one stays
+    `invalid_arguments` with today's message. An unknown name, a name in
+    another case or a wrong type is worded `unknown argument "…"` /
+    `argument "…" must be …`; `dry_run`'s `max_rows` is refused as an
+    unknown argument (it was "dry_run takes no max_rows").
+  - `<`, `>` and `&` arrive unescaped in result rows, schema descriptions
+    and error texts. The values are the same.
+  - `get_usage`'s table gains `missing_argument` and `internal_error`.
+  - With several problems in one call, the first one reported may change
+    (unknown → missing → type).
+
+### Fixed
+
+- A whitespace-only `dataset`, `table` or `query` passed the empty check and
+  reached BigQuery. It is refused as empty (`invalid_arguments`).
+- An error with no code came back as plain text, and a result that could
+  not be encoded as a JSON-RPC error. Both are `internal_error`.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

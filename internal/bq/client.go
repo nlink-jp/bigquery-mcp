@@ -20,6 +20,8 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/bigquery-mcp/internal/config"
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
 )
@@ -279,7 +281,7 @@ func (c *Client) Query(ctx context.Context, o QueryOptions) (*QueryResult, error
 			break
 		}
 		if time.Now().After(deadline) {
-			return nil, toolerr.Newf(toolerr.CodeTimeout, "the query did not complete within job_timeout (%s)", o.JobTimeout).
+			return nil, mcptool.Errorf(toolerr.CodeTimeout, "the query did not complete within job_timeout (%s)", o.JobTimeout).
 				WithDetails(map[string]any{"job_id": jobID, "job_location": res.Location})
 		}
 	}
@@ -310,7 +312,7 @@ func (c *Client) Query(ctx context.Context, o QueryOptions) (*QueryResult, error
 			// A cancelled call is not a result without statistics: the
 			// statistics are missing because the call stopped (server-migration
 			// §5), and the rows that follow would not be read either.
-			return nil, Cancelled(ctx).(*toolerr.Error).
+			return nil, Cancelled(ctx).(*mcptool.Error).
 				WithDetails(map[string]any{"job_id": jobID, "job_location": res.Location})
 		}
 		c.logger.Warn("jobs.get failed; billing statistics omitted", "job_id", jobID, "err", err)
@@ -320,7 +322,7 @@ func (c *Client) Query(ctx context.Context, o QueryOptions) (*QueryResult, error
 	for {
 		rows, err := decodeRows(resp.Schema, resp.Rows)
 		if err != nil {
-			return nil, toolerr.Newf(toolerr.CodeUpstreamError, "decode result rows: %v", err).
+			return nil, mcptool.Errorf(toolerr.CodeUpstreamError, "decode result rows: %v", err).
 				WithDetails(map[string]any{"job_id": jobID})
 		}
 		for _, r := range rows {
@@ -441,7 +443,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	if body != nil {
 		var err error
 		if payload, err = json.Marshal(body); err != nil {
-			return toolerr.Newf(toolerr.CodeUpstreamError, "encode request: %v", err)
+			return mcptool.Errorf(toolerr.CodeUpstreamError, "encode request: %v", err)
 		}
 	}
 	err := c.once(ctx, method, path, q, payload, out)
@@ -482,7 +484,7 @@ func (c *Client) once(ctx context.Context, method, path string, q url.Values, pa
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u, rd)
 	if err != nil {
-		return toolerr.Newf(toolerr.CodeUpstreamError, "build request: %v", err)
+		return mcptool.Errorf(toolerr.CodeUpstreamError, "build request: %v", err)
 	}
 	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set("Accept", "application/json")
@@ -517,7 +519,7 @@ func (c *Client) once(ctx context.Context, method, path string, q url.Values, pa
 		return nil
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return toolerr.Newf(toolerr.CodeUpstreamError, "decode BigQuery response: %v", err)
+		return mcptool.Errorf(toolerr.CodeUpstreamError, "decode BigQuery response: %v", err)
 	}
 	return nil
 }
@@ -526,7 +528,7 @@ func (c *Client) once(ctx context.Context, method, path string, q url.Values, pa
 // call was cancelled", as a client-side cancellation has always been
 // reported.
 func Cancelled(ctx context.Context) error {
-	return toolerr.New(toolerr.CodeTimeout, "the call was cancelled: "+ctx.Err().Error())
+	return mcptool.NewError(toolerr.CodeTimeout, "the call was cancelled: "+ctx.Err().Error())
 }
 
 func (c *Client) tokens(ctx context.Context) (oauth2.TokenSource, error) {

@@ -28,7 +28,7 @@ dimension, which is the one the incident lacked.
 1. **Every tool error is one JSON object in the text content of an
    `isError` result:** `code` (a stable slug from the table below),
    `message` (what to change, in one or two sentences), `retryable` (always
-   present, never omitted), `details` (machine-readable context).
+   present, never omitted — superseded by ADR-0006: written only when true), `details` (machine-readable context).
 2. **One reason table.** `internal/bq/errors.go` holds the single map
    from BigQuery `reason` to `{code, retryable, hint}`; `toolerr.Codes`
    holds the single documented list of codes; `get_usage` renders that

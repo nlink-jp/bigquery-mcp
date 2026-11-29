@@ -1,80 +1,19 @@
-// Package toolerr defines the structured tool error every bigquery-mcp tool
-// returns to its client. Each error carries a stable code (a slug an agent
-// can branch on), a human-readable message, whether a retry can help, and
-// machine-readable details that say what would make the call pass.
-//
-// The type satisfies the error interface, and its Is method compares by
-// Code so errors.Is works with sentinel values regardless of the Message.
-//
-// Ported from nlink-jp/data-toolbox-mcp with the code table swapped and the
-// retryable flag added (bigquery-mcp ADR-0004).
+// Package toolerr holds the stable codes of bigquery-mcp's tool errors and
+// their list (Codes). The error type itself is nlink-jp/mcptool's
+// (mcptool.NewError, Errorf, With, WithDetails, AsRetryable; organization
+// ADR-031, ADR-0006): retryable is written only when true.
 package toolerr
 
-import "fmt"
-
-// Error is a structured tool error.
-type Error struct {
-	// Code is a stable slug for client-side branching (e.g. "budget_exceeded").
-	Code string `json:"code"`
-	// Message is a human-readable summary that says what to change.
-	Message string `json:"message"`
-	// Retryable is true when the same call may succeed if repeated: the
-	// server has already retried once with jitter before returning it.
-	// It is always present in the JSON so an agent never has to guess.
-	Retryable bool `json:"retryable"`
-	// Details carries machine-readable context (BigQuery reason, location,
-	// job id, bytes, budget...).
-	Details map[string]any `json:"details,omitempty"`
-}
-
-// Error implements the error interface.
-func (e *Error) Error() string {
-	if e.Message == "" {
-		return e.Code
-	}
-	return e.Code + ": " + e.Message
-}
-
-// Is reports whether target is a *Error with the same Code, so sentinel
-// values work under errors.Is regardless of Message and Details.
-func (e *Error) Is(target error) bool {
-	te, ok := target.(*Error)
-	if !ok {
-		return false
-	}
-	return te.Code == e.Code
-}
-
-// WithDetails returns a copy of e with the given details attached.
-func (e *Error) WithDetails(d map[string]any) *Error {
-	cp := *e
-	cp.Details = d
-	return &cp
-}
-
-// AsRetryable returns a copy of e flagged retryable.
-func (e *Error) AsRetryable() *Error {
-	cp := *e
-	cp.Retryable = true
-	return &cp
-}
-
-// New creates an Error.
-func New(code, message string) *Error {
-	return &Error{Code: code, Message: message}
-}
-
-// Newf creates an Error with a printf-formatted message.
-func Newf(code, format string, args ...any) *Error {
-	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
-}
+import "github.com/nlink-jp/mcptool"
 
 // Stable error codes. Adding a code is a no-op for older clients (they fall
 // back to Message); renaming one is a breaking change. Codes is the single
 // documented list: get_usage renders it and the tests check that every code
 // the server can produce appears in it (ADR-0004).
 const (
-	CodeInvalidArguments    = "invalid_arguments"
+	CodeInvalidArguments    = mcptool.CodeInvalidArguments
+	CodeMissingArgument     = mcptool.CodeMissingArgument
+	CodeInternalError       = mcptool.CodeInternal
 	CodeInvalidQuery        = "invalid_query"
 	CodeStatementNotAllowed = "statement_not_allowed"
 	CodeDatasetNotAllowed   = "dataset_not_allowed"
@@ -111,7 +50,9 @@ var Codes = []CodeDoc{
 	{CodeTimeout, "the job exceeded job_timeout, or the call was cancelled by the client", "narrow the query; long jobs are a Phase 2 feature", "no"},
 	{CodeCancelled, "the job was stopped from outside (console, bq cancel)", "run it again if that was not intended", "no"},
 	{CodeAuthError, "no usable Application Default Credentials", "the operator runs gcloud auth application-default login", "no"},
-	{CodeInvalidArguments, "argument type, missing field, unknown field, max_rows above the ceiling", "fix the call", "no"},
+	{CodeInvalidArguments, "an unknown argument (names match exactly, case included), a wrong type, an empty or whitespace-only dataset/table/query, a bad params value, max_rows below 1 or above the ceiling; details.argument names the argument", "fix the call", "no"},
+	{CodeMissingArgument, "a required argument (dataset, table, query) was left out; details.argument names it", "give it", "no"},
+	{CodeInternalError, "the server could not encode a result (\"the result could not be encoded\"), or failed in a way nothing classified", "report it; the call itself was not at fault", "no"},
 	{CodeDuplicate, "a job with this id already exists (the server's own retry handles this internally)", "report it if it reaches you", "no"},
 	{CodeUpstreamError, "an HTTP or transport failure that maps to nothing above", "report it", "sometimes"},
 }
