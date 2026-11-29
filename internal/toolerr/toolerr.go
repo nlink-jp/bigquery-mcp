@@ -51,7 +51,7 @@ var Codes = []CodeDoc{
 	{CodeCancelled, "the job was stopped from outside (console, bq cancel)", "run it again if that was not intended", "no"},
 	{CodeAuthError, "no usable Application Default Credentials", "the operator runs gcloud auth application-default login", "no"},
 	{CodeInvalidArguments, "an unknown argument (names match exactly, case included), a wrong type, an empty or whitespace-only dataset/table/query, a whitespace-only project, a bad or null params value, max_rows below 1 or above the ceiling; details.argument names the argument", "fix the call", "no"},
-	{CodeMissingArgument, "a required argument (dataset, table, query) was left out; details.argument names it", "give it", "no"},
+	{CodeMissingArgument, "a required argument (dataset, table, query) was left out or null; details.argument names it", "give it", "no"},
 	{CodeInternalError, "the server could not encode a result (\"the result could not be encoded\"), or failed in a way nothing classified", "report it; the call itself was not at fault", "no"},
 	{CodeDuplicate, "a job with this id already exists (the server's own retry handles this internally)", "report it if it reaches you", "no"},
 	{CodeUpstreamError, "an HTTP or transport failure that maps to nothing above", "report it", "sometimes"},

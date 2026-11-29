@@ -52,7 +52,7 @@ dimension, which is the one the incident lacked.
    | `auth_error` | ADC missing, or a token that cannot be obtained or renewed; `authError`, `unauthorized`, HTTP 401 | no |
    | `duplicate` | `duplicate`, HTTP 409 — handled inside the client on retry, surfaced only if it reaches a tool | no |
    | `invalid_arguments` | this server's argument validation | no |
-   | `missing_argument` | a required argument left out (mcptool's decoding; added by ADR-0006) | no |
+   | `missing_argument` | a required argument left out or null (mcptool's decoding; added by ADR-0006) | no |
    | `internal_error` | a result that could not be encoded, or a failure nothing classified (mcptool; added by ADR-0006) | no |
    | `upstream_error` | `notImplemented`/501, a transport failure, or a status that maps to nothing above; `details.http_status` | transport failures yes, others no |
 

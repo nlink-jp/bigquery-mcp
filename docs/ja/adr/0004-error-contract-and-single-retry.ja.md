@@ -34,7 +34,7 @@
    | `auth_error` | ADC が無い、トークンを取得・更新できない; `authError`、`unauthorized`、HTTP 401 | no |
    | `duplicate` | `duplicate`、HTTP 409 — 再試行時にクライアント内で処理され、ツールに達した場合のみ表面化 | no |
    | `invalid_arguments` | 本サーバーの引数検証 | no |
-   | `missing_argument` | 必須の引数の欠け（mcptool の読み取り。ADR-0006 で追加） | no |
+   | `missing_argument` | 必須の引数の欠け・null（mcptool の読み取り。ADR-0006 で追加） | no |
    | `internal_error` | 書き出せなかった結果、または何にも分類されなかった失敗（mcptool。ADR-0006 で追加） | no |
    | `upstream_error` | `notImplemented`/501、転送失敗、上のどれにも写像できないステータス; `details.http_status` | 転送失敗は yes、他は no |
 

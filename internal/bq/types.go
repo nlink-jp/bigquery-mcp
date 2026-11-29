@@ -99,7 +99,7 @@ type jobReference struct {
 	Location string `json:"location,omitempty"`
 }
 
-// queryResponse is the jobs.query / jobs.getQueryResults response.
+// queryResponse is the jobs.getQueryResults response.
 type queryResponse struct {
 	JobReference        *jobReference `json:"jobReference"`
 	JobComplete         bool          `json:"jobComplete"`
