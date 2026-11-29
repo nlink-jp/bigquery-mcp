@@ -541,6 +541,8 @@ func TestRefusalsAreAnsweredWhole(t *testing.T) {
 	h := newHarness(t)
 	for _, tc := range []struct{ tool, args, want string }{
 		{"list_tables", `{}`, `{"code":"missing_argument","message":"missing required argument \"dataset\"","details":{"argument":"dataset"}}`},
+		{"describe_table", `{"table":"t"}`, `{"code":"missing_argument","message":"missing required argument \"dataset\"","details":{"argument":"dataset"}}`},
+		{"dry_run", `{}`, `{"code":"missing_argument","message":"missing required argument \"query\"","details":{"argument":"query"}}`},
 		{"list_datasets", `{"project":"  "}`, `{"code":"invalid_arguments","message":"project is blank; omit it to use the configured default","details":{"argument":"project"}}`},
 		{"list_tables", `{"dataset":"d","project":"\t"}`, `{"code":"invalid_arguments","message":"project is blank; omit it to use the configured default","details":{"argument":"project"}}`},
 		{"query", `{"query":"SELECT @a","params":{"a":null}}`, `{"code":"invalid_arguments","message":"params.a is null; a parameter carries a value — write NULL in the SQL instead","details":{"argument":"params"}}`},
@@ -572,5 +574,28 @@ func TestRowsAreWrittenUnescaped(t *testing.T) {
 	s.sink(bq.Row{"email": "a<b&c>"})
 	if len(s.rows) != 1 || string(s.rows[0]) != `{"email":"a<b&c>"}` || s.size != int64(len(`{"email":"a<b&c>"}`))+1 {
 		t.Errorf("rows %q, size %d", s.rows, s.size)
+	}
+}
+
+// A retryable failure says so at the tool: BigQuery's backendError, after
+// the server's own retry, arrives with retryable true.
+func TestARetryableFailureSaysSo(t *testing.T) {
+	h := newHarness(t)
+	h.fake.reply("DRYRUN", "/projects/billing/jobs", 500, `{"error":{"code":500,"message":"Backend error","errors":[{"reason":"backendError"}]}}`)
+	m := h.expectError("query", `{"query":"SELECT 1"}`, toolerr.CodeBackendError)
+	if m["retryable"] != true {
+		t.Errorf("retryable = %v, want true: %v", m["retryable"], m)
+	}
+}
+
+// tools/list shows the tools in Register's order, which get_usage's table
+// follows.
+func TestToolsAreListedInRegistrationOrder(t *testing.T) {
+	var got []string
+	for _, tl := range registeredTools(t) {
+		got = append(got, tl.Name)
+	}
+	if strings.Join(got, ",") != "list_datasets,list_tables,describe_table,dry_run,query,get_usage" {
+		t.Errorf("tools/list order %v", got)
 	}
 }

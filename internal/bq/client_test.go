@@ -411,3 +411,12 @@ func TestACancelledRetryIsTheCancellation(t *testing.T) {
 		t.Errorf("%d dry runs sent; a cancelled call is not retried", n)
 	}
 }
+
+// A request that never completed is upstream_error and retryable: the same
+// call may succeed.
+func TestATransportFailureIsRetryable(t *testing.T) {
+	e := transportError(errors.New("connection reset"))
+	if e.Code != toolerr.CodeUpstreamError || !e.Retryable || e.Message != "request to BigQuery failed: connection reset" {
+		t.Errorf("%+v", e)
+	}
+}
