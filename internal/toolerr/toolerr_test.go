@@ -4,30 +4,70 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"strconv"
 	"testing"
+
+	"github.com/nlink-jp/mcptool"
 
 	"github.com/nlink-jp/bigquery-mcp/internal/toolerr"
 )
 
-// Every Code* constant this package declares has exactly one row in Codes —
-// get_usage prints that list, and an agent branches on these strings. The
-// names are read from the source, so a code added later is held to it too.
-func TestEveryCodeIsDocumentedOnce(t *testing.T) {
+// fromMCPTool are the codes this package takes from mcptool by name.
+var fromMCPTool = map[string]string{
+	"CodeInvalidArguments": mcptool.CodeInvalidArguments,
+	"CodeMissingArgument":  mcptool.CodeMissingArgument,
+	"CodeInternal":         mcptool.CodeInternal,
+}
+
+// declaredCodes reads the value of every Code* constant toolerr.go declares,
+// so a code added later is held to the list too.
+func declaredCodes(t *testing.T) map[string]bool {
+	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), "toolerr.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	declared := 0
+	out := map[string]bool{}
 	for _, d := range file.Decls {
-		if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
-			for _, spec := range g.Specs {
-				for _, n := range spec.(*ast.ValueSpec).Names {
-					if len(n.Name) > 4 && n.Name[:4] == "Code" {
-						declared++
+		g, ok := d.(*ast.GenDecl)
+		if !ok || g.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range g.Specs {
+			vs := spec.(*ast.ValueSpec)
+			for i, n := range vs.Names {
+				if len(n.Name) <= 4 || n.Name[:4] != "Code" {
+					continue
+				}
+				switch v := vs.Values[i].(type) {
+				case *ast.BasicLit:
+					s, err := strconv.Unquote(v.Value)
+					if err != nil {
+						t.Fatalf("%s: %v", n.Name, err)
 					}
+					out[s] = true
+				case *ast.SelectorExpr:
+					s, ok := fromMCPTool[v.Sel.Name]
+					if x, isIdent := v.X.(*ast.Ident); !ok || !isIdent || x.Name != "mcptool" {
+						t.Fatalf("%s takes its value from %v, which this test cannot read", n.Name, v)
+					}
+					out[s] = true
+				default:
+					t.Fatalf("%s: a value this test cannot read", n.Name)
 				}
 			}
 		}
+	}
+	return out
+}
+
+// Every code this package declares has exactly one row in Codes, and Codes
+// documents nothing else — get_usage prints that list, and an agent
+// branches on these strings.
+func TestEveryCodeIsDocumentedOnce(t *testing.T) {
+	declared := declaredCodes(t)
+	if len(declared) < 16 {
+		t.Fatalf("read %d codes from the source; the test is watching too little", len(declared))
 	}
 	rows := map[string]int{}
 	for _, c := range toolerr.Codes {
@@ -35,13 +75,13 @@ func TestEveryCodeIsDocumentedOnce(t *testing.T) {
 		if c.Code == "" || c.Cause == "" || c.Recovery == "" || c.Retryable == "" {
 			t.Errorf("a row has an empty column: %+v", c)
 		}
-	}
-	for code, n := range rows {
-		if n != 1 {
-			t.Errorf("%s is listed %d times", code, n)
+		if !declared[c.Code] {
+			t.Errorf("Codes documents %q, which no constant declares", c.Code)
 		}
 	}
-	if declared < 16 || len(rows) != declared {
-		t.Errorf("the source declares %d codes, Codes documents %d", declared, len(rows))
+	for code := range declared {
+		if rows[code] != 1 {
+			t.Errorf("%s has %d rows in Codes, want 1", code, rows[code])
+		}
 	}
 }

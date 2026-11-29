@@ -545,6 +545,7 @@ func TestRefusalsAreAnsweredWhole(t *testing.T) {
 		{"dry_run", `{}`, `{"code":"missing_argument","message":"missing required argument \"query\"","details":{"argument":"query"}}`},
 		{"list_datasets", `{"project":"  "}`, `{"code":"invalid_arguments","message":"project is blank; omit it to use the configured default","details":{"argument":"project"}}`},
 		{"list_tables", `{"dataset":"d","project":"\t"}`, `{"code":"invalid_arguments","message":"project is blank; omit it to use the configured default","details":{"argument":"project"}}`},
+		{"describe_table", `{"dataset":"d","table":"t","project":" "}`, `{"code":"invalid_arguments","message":"project is blank; omit it to use the configured default","details":{"argument":"project"}}`},
 		{"query", `{"query":"SELECT @a","params":{"a":null}}`, `{"code":"invalid_arguments","message":"params.a is null; a parameter carries a value — write NULL in the SQL instead","details":{"argument":"params"}}`},
 		{"query", `{"query":"SELECT @a","params":{"a":{"type":"DATE","value":null}}}`, `{"code":"invalid_arguments","message":"params.a has no value; write NULL in the SQL instead","details":{"argument":"params"}}`},
 		{"list_tables", `{"dataset":" "}`, `{"code":"invalid_arguments","message":"dataset is required","details":{"argument":"dataset"}}`},
@@ -687,5 +688,20 @@ func TestASchemaOverTheBudgetLeavesNoRows(t *testing.T) {
 	}
 	if len(m["rows"].([]any)) != 0 || m["truncated"] != true || m["truncated_by"] != "max_bytes" {
 		t.Errorf("%v %v %v", m["rows"], m["truncated"], m["truncated_by"])
+	}
+}
+
+// A row value with < > & reaches the client as written, end to end.
+func TestQueryRowsArriveUnescaped(t *testing.T) {
+	h := newHarness(t)
+	h.fake.reply("DRYRUN", "/projects/billing/jobs", 200, dryRunOK)
+	h.fake.reply("GET", "/projects/p/datasets/d/tables/t", 200, `{}`)
+	h.fake.reply("INSERT", "/projects/billing/jobs", 200, `{"jobReference":{"projectId":"billing","jobId":"bqmcp-test-1","location":"US"},"status":{"state":"RUNNING"}}`)
+	h.fake.reply("GET", "/projects/billing/queries/bqmcp-test-1", 200, `{"jobReference":{"jobId":"bqmcp-test-1","location":"US"},"jobComplete":true,
+		"schema":{"fields":[{"name":"email","type":"STRING"}]},"rows":[{"f":[{"v":"a<b&c>"}]}],"totalRows":"1","totalBytesProcessed":"1000"}`)
+	h.fake.reply("GET", "/projects/billing/jobs/bqmcp-test-1", 200, `{"statistics":{"query":{"statementType":"SELECT","totalBytesBilled":"10485760","cacheHit":false,"totalSlotMs":"3"}}}`)
+	text, isErr := h.call("query", `{"query":"SELECT email FROM p.d.t"}`)
+	if isErr || !strings.Contains(text, `"email":"a<b&c>"`) || strings.Contains(text, "u003c") {
+		t.Errorf("isError %v, %s", isErr, text)
 	}
 }
