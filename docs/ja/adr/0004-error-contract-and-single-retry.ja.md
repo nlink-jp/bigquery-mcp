@@ -34,6 +34,8 @@
    | `auth_error` | ADC が無い、トークンを取得・更新できない; `authError`、`unauthorized`、HTTP 401 | no |
    | `duplicate` | `duplicate`、HTTP 409 — 再試行時にクライアント内で処理され、ツールに達した場合のみ表面化 | no |
    | `invalid_arguments` | 本サーバーの引数検証 | no |
+   | `missing_argument` | 必須の引数の欠け（mcptool の読み取り。ADR-0006 で追加） | no |
+   | `internal_error` | 書き出せなかった結果、または何にも分類されなかった失敗（mcptool。ADR-0006 で追加） | no |
    | `upstream_error` | `notImplemented`/501、転送失敗、上のどれにも写像できないステータス; `details.http_status` | 転送失敗は yes、他は no |
 
    日次 quota（message が「per day」か「daily」を言う `quotaExceeded`）が写像の中で唯一の文字列規則である: BigQuery は構造化フィールドを与えず、句は固定で、テストされている。
@@ -53,7 +55,7 @@
 
 ## 帰結
 
-- `internal/toolerr` に `Retryable bool`（常に直列化）、`AsRetryable()`、文書化された `Codes` 一覧を加える。`internal/bq/errors.go` が reason 写像を持ち、記録した BigQuery エラー本文に対する表駆動テストと、生成しうる全コードが文書化されていることのテストを備える。
+- `internal/toolerr` に `Retryable bool`（常に直列化 — ADR-0006 で改めた。誤りは mcptool のものになり、`retryable` は true のときだけ書く。`internal/toolerr` には定数と `Codes` だけが残る）、`AsRetryable()`、文書化された `Codes` 一覧を加える。`internal/bq/errors.go` が reason 写像を持ち、記録した BigQuery エラー本文に対する表駆動テストと、生成しうる全コードが文書化されていることのテストを備える。
 - `get_usage` 文書はフリートの慣例どおり同じ表をエラー回復ガイドとして載せる。
 - 事象で見たような一過性の障害は 2 秒未満で収まるなら 1 呼び出しの内側で解消し、収まらなければ正直に報告される。
 

@@ -106,7 +106,7 @@ Phase 2 tools:
 | `auth_error` | ADC missing, expired, or not renewable (points to `gcloud auth application-default login`) | no |
 | `invalid_arguments` | argument type, missing argument, `max_rows` above the ceiling | no |
 
-A `retryable: true` error is retried once inside the server, with jitter; a second failure goes to the model. The table above is the RFP-time sketch; **the binding table is ADR-0004 §2**, which the code, `get_usage` and the tests share (design review 2026-09-06 added `cancelled`, `duplicate`, `upstream_error` and the kernel-cap reason).
+A `retryable: true` error is retried once inside the server, with jitter; a second failure goes to the model. The table above is the RFP-time sketch; **the binding table is ADR-0004 §2**, which the code, `get_usage` and the tests share (design review 2026-09-06 added `cancelled`, `duplicate`, `upstream_error` and the kernel-cap reason). ADR-0006 (2026-11-29) moved the error onto nlink-jp/mcptool: `retryable` is written only when it is true (absent means false, so the `"retryable": false` in the example above is no longer written), a left-out argument is `missing_argument`, and an unencodable result is `internal_error`.
 
 ### Configuration
 

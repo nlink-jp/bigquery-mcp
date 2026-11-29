@@ -40,6 +40,11 @@
   default. It is refused (`invalid_arguments`); leaving it out still means
   the default.
 
+### Dependencies
+
+- `github.com/nlink-jp/mcptool` v0.1.6 is added; `github.com/nlink-jp/mcp`
+  becomes v0.4.0 (mcptool requires it).
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

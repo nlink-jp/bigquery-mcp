@@ -44,7 +44,7 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 6. **試験（方針 §5）**:
    - ツールの試験は、偽の BigQuery の上に組んだサーバを `tooltest` で開いて行う（live の試験も同じサーバを通す）。
    - `tooltest.ProbeMatrix` と `tooltest.SchemaContract` を、本物のツールの表に当てる。
-   - BigQuery に届く前の断り 11 通りは、答えを全体（コード・文・details）で比べ、偽の BigQuery に何も届かないことも確かめる。引数の名前を書き換えた変異は全て落ちる。
+   - BigQuery に届く前の断り 17 通りは、答えを全体（コード・文・details）で比べ、偽の BigQuery に何も届かないことも確かめる。引数の名前を書き換えた変異は全て落ちる。
    - `retryable` が true のときだけ書かれること、`serve` が `Workers`・`QueueDepth` を設定しないこと、リポのロガーに mcptool の警告が届くことも押さえる。
    - 移行の前後は `mcpsnap` v0.1.6 で突き合わせる（前の記録は v0.2.0。仮の請求先と使い捨ての偽の authorized_user の資格情報で、送る呼び出しはどれも引数の読み取りで断られ、BigQuery への要求は起きない）。live の試験は走らせない（本物の請求先が要る。方針 §5）。
 7. **依存**: `github.com/nlink-jp/mcptool` v0.1.6 を足す（下限は v0.1.1。ADR-031 §3）。`github.com/nlink-jp/mcp` は v0.4.0 になる（mcptool が求める）。
@@ -66,6 +66,12 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 - `dry_run` が、スキーマに無い `max_rows` を受け取ってから断っていた（宣言せずに受け付ける引数）。構造体を分け、mcptool が名前で断る。
 - 空白だけの `dataset`・`table`・`query` が空の検査を通り、BigQuery に届いていた。空として断る。
 - コードを持たない誤りが平文で、書き出せない結果が JSON-RPC の誤りで返っていた。`internal_error` にした。
+
+この移行の独立検証で見つかったもの（v0.2.0 からあった。同じ版で直す）:
+
+- `null` の問い合わせパラメータ（`{"a": null}`、または明示の形で `"value": null`）が Go のゼロ値になり、空の STRING（または指定の型の空の値）として送られていた。NULL と比べるつもりの問い合わせが `''` で走っていた。名前（`params`）を挙げて断る。NULL は SQL に書く。
+- メタデータの 3 本で、空白だけの `project` が、設定の既定に戻らずにプロジェクト ID として使われていた。断る。省けば、これまでどおり既定になる。
+- 結果の行は、リポの整形が `json.Marshal` で書いていた。これは `<`・`>`・`&` を逃がすので、「外から見える変化」が約束した「逃がさない行」が行の値では成り立たず、バイトの予算も逃がした後のバイトを数えていた。整形は HTML を逃がさずに書くようにした。
 
 ## Consequences
 

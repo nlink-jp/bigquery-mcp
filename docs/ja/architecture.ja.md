@@ -38,7 +38,7 @@ model ──tools/call query──▶ tools.query
 | `cmd/` | cobra: `serve`（既定）、`doctor`、`version`、`--config` | splunk-mcp の形 |
 | `internal/transport` | サーバが使う stdin と stdout の入れ物（行の区切りは nlink-jp/mcp が受け持つ） | data-toolbox-mcp から移植。ADR-0005（ADR-0006 で消えた。nlink-jp/mcptool に移った） |
 | `internal/mcpserver` | nlink-jp/mcp の `server.ToolServer`（新旧両方の時代）の上の薄い層: `RegisterTool`、`RawResult`、構造化ツールエラー | 移植。ADR-0005（ADR-0006 で消えた。nlink-jp/mcptool に移った） |
-| `internal/toolerr` | `{code, message, retryable, details}`（ADR-0004） | 移植、コード差し替え、`Retryable` 追加 |
+| `internal/toolerr` | コードの定数と、`get_usage` が印字する `Codes` の表。誤りそのものは mcptool の `{code, message, retryable（true のときだけ）, details}`（ADR-0004、ADR-0006） | 移植、コード差し替え。ADR-0006 で定数だけになった |
 | `internal/logging` | stderr と任意のローテーション付きファイルへの slog | 移植 |
 | `internal/config` | sectioned TOML、未知キー拒否、サイズと期間の解析 | 新規 |
 | `internal/bq` | `net/http` の REST v2 クライアント、ADC トークンソース、エラー写像、再試行（ADR-0001、ADR-0004） | 新規 |
@@ -88,5 +88,5 @@ REST ベース: `https://bigquery.googleapis.com/bigquery/v2`。全リクエス�
 ## テスト
 
 - 単体: config の解析と検証、型行列にわたる行の復号、記録したエラー本文に対するエラー写像、ゲート判定、各キャップ下の整形、再試行の回数。
-- 偽サーバー: エンドポイントごとに応答を台本化した `httptest` の BigQuery。ツールテストが `mcpserver` を通して端から端まで使う（JSON-RPC 入力、JSON 出力）。
+- 偽サーバー: エンドポイントごとに応答を台本化した `httptest` の BigQuery。ツールテストが、`Register` で登録した mcptool のサーバを通して端から端まで使う（JSON-RPC 入力、JSON 出力。ADR-0006）。
 - live（`-tags live`）: `BIGQUERY_MCP_TEST_PROJECT` が指す実プロジェクトに対する 6 ツール。両 dry run 経路と、意図的に予算超過のクエリを含む。プロジェクト ID をコミットすることはない。

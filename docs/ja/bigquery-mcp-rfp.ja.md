@@ -106,7 +106,7 @@ Phase 2 で追加するツール:
 | `auth_error` | ADC が無い・期限切れ・更新失敗（`gcloud auth application-default login` を案内） | no |
 | `invalid_arguments` | 引数の型・欠落・`max_rows` 上限超 | no |
 
-`retryable: true` のエラーはサーバー内でジッタ付きに 1 回だけ再試行し、それでも失敗したときにモデルへ返す。上の表は RFP 時点のスケッチであり、**拘束力を持つ表は ADR-0004 §2**。コード・`get_usage`・テストが共有する（2026-09-06 の設計レビューで `cancelled`、`duplicate`、`upstream_error`、カーネル上限の reason を追加）。
+`retryable: true` のエラーはサーバー内でジッタ付きに 1 回だけ再試行し、それでも失敗したときにモデルへ返す。上の表は RFP 時点のスケッチであり、**拘束力を持つ表は ADR-0004 §2**。コード・`get_usage`・テストが共有する（2026-09-06 の設計レビューで `cancelled`、`duplicate`、`upstream_error`、カーネル上限の reason を追加）。ADR-0006（2026-11-29）で誤りは nlink-jp/mcptool のものになった。`retryable` は true のときだけ書く（無ければ false。上の例の `"retryable": false` はもう書かれない）。欠けた引数は `missing_argument`、書き出せない結果は `internal_error`。
 
 ### Configuration
 

@@ -52,8 +52,9 @@ func liveDeps(t *testing.T) (*deps, context.Context) {
 	return &deps{client: c, cfg: cfg, logger: logger}, ctx
 }
 
-// liveCall sends one call through the server cmd builds, over d, and returns
-// the decoded result or the structured error.
+// liveCall sends one call through an mcptool server populated by Register
+// over d — the registry cmd serves — and returns the decoded result or the
+// structured error.
 func liveCall(t *testing.T, d *deps, tool string, ctx context.Context, args string) (map[string]any, *mcptool.Error) {
 	t.Helper()
 	cl := tooltest.Open(t, func(t testing.TB) *mcptool.Server {

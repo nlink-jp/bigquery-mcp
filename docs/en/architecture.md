@@ -42,7 +42,7 @@ Nothing in the tool layer can reorder these steps; `dry_run` is the same
 | `cmd/` | cobra: `serve` (default), `doctor`, `version`, `--config` | splunk-mcp shape |
 | `internal/transport` | holds the stdin and stdout the server is served over (framing is nlink-jp/mcp's) | ported from data-toolbox-mcp; ADR-0005 (removed by ADR-0006: nlink-jp/mcptool) |
 | `internal/mcpserver` | thin layer over nlink-jp/mcp's `server.ToolServer` (both eras): `RegisterTool`, `RawResult`, structured tool errors | ported; ADR-0005 (removed by ADR-0006: nlink-jp/mcptool) |
-| `internal/toolerr` | `{code, message, retryable, details}` (ADR-0004) | ported, codes swapped, `Retryable` added |
+| `internal/toolerr` | the code constants and the `Codes` table `get_usage` prints; the error itself is mcptool's `{code, message, retryable (only when true), details}` (ADR-0004, ADR-0006) | ported, codes swapped; reduced to constants by ADR-0006 |
 | `internal/logging` | slog to stderr and an optional rotated file | ported |
 | `internal/config` | sectioned TOML, strict keys, sizes and durations parsed | new |
 | `internal/bq` | REST v2 client over `net/http`, ADC token source, error mapping, retry (ADR-0001, ADR-0004) | new |
@@ -127,8 +127,8 @@ not the MCP channel.
   matrix; error mapping over recorded error bodies; gate decisions; shaping
   under each cap; retry counting.
 - Fake server: an `httptest` BigQuery that scripts responses per endpoint,
-  used by the tool tests end to end through `mcpserver` (JSON-RPC in, JSON
-  out).
+  used by the tool tests end to end through an mcptool server populated by
+  `Register` (JSON-RPC in, JSON out; ADR-0006).
 - Live (`-tags live`): the six tools against a real project named by
   `BIGQUERY_MCP_TEST_PROJECT`, including both dry-run paths and a
   deliberately over-budget query. Never committed with a project id.

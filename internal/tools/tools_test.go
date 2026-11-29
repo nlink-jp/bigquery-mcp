@@ -65,8 +65,8 @@ func (f *fakeBQ) count(key string) int {
 	return n
 }
 
-// harness runs tools through the real mcpserver so the JSON contract is
-// what a client sees.
+// harness runs tools through an mcptool server populated by Register, so the
+// JSON contract is what a client sees.
 type harness struct {
 	t    *testing.T
 	fake *fakeBQ

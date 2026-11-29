@@ -46,7 +46,7 @@ Follow mcptool's migration policy (`docs/en/migration.md`, up to v0.1.6). The it
 6. **Tests (policy §5)**:
    - The tool tests open, through `tooltest`, a server built over a fake BigQuery (the live tests go through the same server).
    - `tooltest.ProbeMatrix` and `tooltest.SchemaContract` run against the real tool table.
-   - The 11 refusals made before BigQuery is asked are compared whole (code, message, details), with nothing reaching the fake. Every mutant that renames an argument fails.
+   - The 17 refusals made before BigQuery is asked are compared whole (code, message, details), with nothing reaching the fake. Every mutant that renames an argument fails.
    - So is that `retryable` is written only when true, that `serve` sets no `Workers` or `QueueDepth`, and that mcptool's warnings reach the repository's logger.
    - Before and after are compared with `mcpsnap` v0.1.6 (before: v0.2.0, with a placeholder billing project and a throwaway fake authorized_user credential; every call it sends is refused while its arguments are read, so nothing reaches BigQuery). The live tests are not run (they need a real billing project; policy §5).
 7. **Dependency**: add `github.com/nlink-jp/mcptool` v0.1.6 (the floor is v0.1.1; ADR-031 §3). `github.com/nlink-jp/mcp` becomes v0.4.0 (mcptool requires it).
@@ -68,6 +68,12 @@ These changes are one commit: all of them follow from replacing the shell with m
 - `dry_run` accepted a `max_rows` its schema does not declare and then refused it (an argument accepted without being declared). Its struct is split, and mcptool refuses it by name.
 - A whitespace-only `dataset`, `table` or `query` passed the empty check and reached BigQuery. It is refused as empty.
 - An error with no code came back as plain text, and a result that could not be encoded as a JSON-RPC error. Both are `internal_error`.
+
+Found by the independent verification of this migration (pre-existing in v0.2.0, fixed in the same release):
+
+- A `null` query parameter — `{"a": null}`, or the explicit form with `"value": null` — decoded into Go's zero value and was sent as an empty STRING (or an empty value of the named type): a query meant to compare with NULL ran on `''`. It is refused by name (`params`); NULL is written in the SQL.
+- A whitespace-only `project` on the three metadata tools was used as the project id instead of falling back to the configured default. It is refused; leaving it out still means the default.
+- Result rows were encoded by the repository's shaper with `json.Marshal`, which escapes `<`, `>` and `&`, so the unescaped rows "What changes outside" promises did not hold for row values, and the byte budget counted the escaped bytes. The shaper now encodes without HTML escaping.
 
 ## Consequences
 
