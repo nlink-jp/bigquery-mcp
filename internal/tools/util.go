@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -118,36 +117,47 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 }
 
 // integerText writes n as a whole number when it is exactly one INT64 can
-// hold — 1.0 as 1, 1e3 as 1000, 1e16 as 10000000000000000 — reading the
-// literal exactly rather than through float64, which would round
-// 1.0000000000000001 to 1 and lose digits past 2^53.
+// hold, however it is spelt — 1.0 as 1, 1e16 as 10000000000000000,
+// 0.0001e4 as 1 — reading the literal's digits rather than going through
+// float64, which would round 1.0000000000000001 to 1 and lose digits past
+// 2^53. One pass over the literal: an INT64 has at most 19 digits, so
+// nothing longer is expanded (big.Rat's cost grew with the square of the
+// digits a caller sends).
 func integerText(n json.Number) (string, bool) {
 	s := n.String()
-	if !strings.ContainsAny(s, ".eE") {
-		i, err := strconv.ParseInt(s, 10, 64)
-		return strconv.FormatInt(i, 10), err == nil
-	}
-	// big.Rat would expand 1e1000000000 in full. Past an exponent of
-	// maxExponent no nonzero value is a whole number INT64 holds.
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	mant, exp := s, 0
 	if i := strings.IndexAny(s, "eE"); i >= 0 {
-		exp, err := strconv.Atoi(s[i+1:])
-		if err != nil || exp > maxExponent || exp < -maxExponent {
-			if strings.Trim(s[:i], "+-0.") == "" {
-				return "0", true
+		mant = s[:i]
+		e, err := strconv.Atoi(strings.TrimPrefix(s[i+1:], "+"))
+		if err != nil { // an exponent past int: only zero is a whole number here
+			e = math.MaxInt32
+			if strings.HasPrefix(s[i+1:], "-") {
+				e = -math.MaxInt32
 			}
-			return "", false
 		}
+		exp = e
 	}
-	r, ok := new(big.Rat).SetString(s)
-	if !ok || !r.IsInt() || !r.Num().IsInt64() {
+	intPart, frac, _ := strings.Cut(mant, ".")
+	digits := strings.TrimLeft(intPart+frac, "0")
+	if digits == "" {
+		return "0", true
+	}
+	// value = digits × 10^scale
+	scale := int64(exp) - int64(len(frac))
+	trimmed := strings.TrimRight(digits, "0")
+	scale += int64(len(digits) - len(trimmed))
+	if scale < 0 || int64(len(trimmed))+scale > 19 {
 		return "", false
 	}
-	return strconv.FormatInt(r.Num().Int64(), 10), true
+	text := trimmed + strings.Repeat("0", int(scale))
+	if neg {
+		text = "-" + text
+	}
+	i, err := strconv.ParseInt(text, 10, 64)
+	return strconv.FormatInt(i, 10), err == nil
 }
-
-// maxExponent bounds the exponent integerText expands: 10^400 is past every
-// INT64 and every float64.
-const maxExponent = 400
 
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))

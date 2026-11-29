@@ -621,6 +621,9 @@ func TestParamNumbersKeepTheirValue(t *testing.T) {
 		"i16":   json.RawMessage(`{"type":"INT64","value":1e16}`),
 		"ifrac": json.RawMessage(`{"type":"INT64","value":9007199254740993.0}`),
 		"izero": json.RawMessage(`{"type":"INT64","value":0e1000000000}`),
+		"lead":  json.RawMessage(`{"type":"INT64","value":0.` + strings.Repeat("0", 500) + `1e501}`),
+		"trail": json.RawMessage(`{"type":"INT64","value":1` + strings.Repeat("0", 500) + `e-500}`),
+		"min":   json.RawMessage(`{"type":"INT64","value":-9223372036854775808.0}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -635,6 +638,7 @@ func TestParamNumbersKeepTheirValue(t *testing.T) {
 		"one": "INT64 1", "thou": "INT64 1000", "zero": "INT64 0", "half": "FLOAT64 1.5",
 		"huge": "FLOAT64 1e+20", "e16": "INT64 10000000000000000", "i16": "INT64 10000000000000000",
 		"ifrac": "INT64 9007199254740993", "izero": "INT64 0",
+		"lead": "INT64 1", "trail": "INT64 1", "min": "INT64 -9223372036854775808",
 	}
 	for k, w := range want {
 		if got[k] != w {
@@ -764,5 +768,19 @@ func TestTheNoteAtTheCeilingDoesNotSuggestRaisingMaxRows(t *testing.T) {
 	m, isErr := h.callJSON("query", `{"query":"SELECT * FROM p.d.t"}`)
 	if isErr || m["note"] != "2 of 10 rows returned (stopped by max_rows). Narrow the query with WHERE or aggregate in SQL; max_rows is already at this server's ceiling of 2." {
 		t.Errorf("%v", m["note"])
+	}
+}
+
+// A literal of four million digits is read in one pass, not expanded: an INT64
+// has at most 19 digits.
+func TestALongNumberIsReadInOnePass(t *testing.T) {
+	long := "1." + strings.Repeat("7", 1<<22)
+	start := time.Now()
+	_, err := buildParams(map[string]json.RawMessage{"x": json.RawMessage(`{"type":"INT64","value":` + long + `}`)})
+	if err == nil {
+		t.Error("a fraction was taken as an INT64")
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("a %d-digit number took %v", len(long), d)
 	}
 }
