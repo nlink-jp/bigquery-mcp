@@ -607,16 +607,20 @@ func TestToolsAreListedInRegistrationOrder(t *testing.T) {
 // written.
 func TestParamNumbersKeepTheirValue(t *testing.T) {
 	ps, err := buildParams(map[string]json.RawMessage{
-		"big":  json.RawMessage(`9007199254740993`),
-		"i":    json.RawMessage(`{"type":"INT64","value":1000000}`),
-		"ione": json.RawMessage(`{"type":"INT64","value":1.0}`),
-		"iexp": json.RawMessage(`{"type":"INT64","value":1e3}`),
-		"n":    json.RawMessage(`{"type":"NUMERIC","value":123456789012345678901234567.891}`),
-		"one":  json.RawMessage(`1.0`),
-		"thou": json.RawMessage(`1e3`),
-		"zero": json.RawMessage(`-0`),
-		"half": json.RawMessage(`1.5`),
-		"huge": json.RawMessage(`100000000000000000000`),
+		"big":   json.RawMessage(`9007199254740993`),
+		"i":     json.RawMessage(`{"type":"INT64","value":1000000}`),
+		"ione":  json.RawMessage(`{"type":"INT64","value":1.0}`),
+		"iexp":  json.RawMessage(`{"type":"INT64","value":1e3}`),
+		"n":     json.RawMessage(`{"type":"NUMERIC","value":123456789012345678901234567.891}`),
+		"one":   json.RawMessage(`1.0`),
+		"thou":  json.RawMessage(`1e3`),
+		"zero":  json.RawMessage(`-0`),
+		"half":  json.RawMessage(`1.5`),
+		"huge":  json.RawMessage(`100000000000000000000`),
+		"e16":   json.RawMessage(`1e16`),
+		"i16":   json.RawMessage(`{"type":"INT64","value":1e16}`),
+		"ifrac": json.RawMessage(`{"type":"INT64","value":9007199254740993.0}`),
+		"izero": json.RawMessage(`{"type":"INT64","value":0e1000000000}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -629,7 +633,8 @@ func TestParamNumbersKeepTheirValue(t *testing.T) {
 		"big": "INT64 9007199254740993", "i": "INT64 1000000", "ione": "INT64 1", "iexp": "INT64 1000",
 		"n":   "NUMERIC 123456789012345678901234567.891",
 		"one": "INT64 1", "thou": "INT64 1000", "zero": "INT64 0", "half": "FLOAT64 1.5",
-		"huge": "FLOAT64 1e+20",
+		"huge": "FLOAT64 1e+20", "e16": "INT64 10000000000000000", "i16": "INT64 10000000000000000",
+		"ifrac": "INT64 9007199254740993", "izero": "INT64 0",
 	}
 	for k, w := range want {
 		if got[k] != w {
@@ -637,9 +642,12 @@ func TestParamNumbersKeepTheirValue(t *testing.T) {
 		}
 	}
 	for raw, want := range map[string]string{
-		`{"type":"INT64","value":1.5}`:  "params.x: an INT64 value must be a whole number within the INT64 range",
-		`{"type":"INT64","value":1e19}`: "params.x: an INT64 value must be a whole number within the INT64 range",
-		`1e400`:                         "params.x is a number outside the range of FLOAT64; give it in the explicit NUMERIC or BIGNUMERIC form, or as a string",
+		`{"type":"INT64","value":1.5}`:                "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e19}`:               "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1.0000000000000001}`: "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e-400}`:             "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e1000000000}`:       "params.x: an INT64 value must be a whole number within the INT64 range",
+		`1e400`:                                       "params.x is a number outside the range of FLOAT64; give it in the explicit NUMERIC or BIGNUMERIC form, or as a string",
 	} {
 		_, err := buildParams(map[string]json.RawMessage{"x": json.RawMessage(raw)})
 		var te *mcptool.Error

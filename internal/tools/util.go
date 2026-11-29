@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -116,21 +117,37 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		"params.%s must be a string, number, boolean, or {\"type\": ..., \"value\": ...} (arrays and structs are not supported in v1)", name).With("argument", "params")
 }
 
-// integerText writes n as a whole number when it is one INT64 can hold: an
-// integer literal exactly (through float64 it would lose digits past 2^53),
-// and 1.0 or 1e3 as 1 and 1000 while float64 holds them exactly.
+// integerText writes n as a whole number when it is exactly one INT64 can
+// hold — 1.0 as 1, 1e3 as 1000, 1e16 as 10000000000000000 — reading the
+// literal exactly rather than through float64, which would round
+// 1.0000000000000001 to 1 and lose digits past 2^53.
 func integerText(n json.Number) (string, bool) {
 	s := n.String()
 	if !strings.ContainsAny(s, ".eE") {
 		i, err := strconv.ParseInt(s, 10, 64)
 		return strconv.FormatInt(i, 10), err == nil
 	}
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil || f != math.Trunc(f) || math.Abs(f) >= 1<<53 {
+	// big.Rat would expand 1e1000000000 in full. Past an exponent of
+	// maxExponent no nonzero value is a whole number INT64 holds.
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		exp, err := strconv.Atoi(s[i+1:])
+		if err != nil || exp > maxExponent || exp < -maxExponent {
+			if strings.Trim(s[:i], "+-0.") == "" {
+				return "0", true
+			}
+			return "", false
+		}
+	}
+	r, ok := new(big.Rat).SetString(s)
+	if !ok || !r.IsInt() || !r.Num().IsInt64() {
 		return "", false
 	}
-	return strconv.FormatInt(int64(f), 10), true
+	return strconv.FormatInt(r.Num().Int64(), 10), true
 }
+
+// maxExponent bounds the exponent integerText expands: 10^400 is past every
+// INT64 and every float64.
+const maxExponent = 400
 
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))

@@ -139,9 +139,10 @@ writes files; turning a large result into one is the agent runtime's job.
 
 Parameters: `"params": {"n": 3, "s": "x", "day": {"type": "DATE", "value": "2026-09-05"}}`.
 Strings, numbers and booleans are typed by inference; other scalar types
-use the explicit form. An integer keeps every digit within the INT64 range
-(beyond it, it is a FLOAT64); NUMERIC and BIGNUMERIC numbers in the explicit
-form go as written, and an explicit INT64 must be a whole number. `null` is refused: write `NULL` in the SQL. Use literals, not parameters, in partition filters —
+use the explicit form. An inferred number that is a whole number within the
+INT64 range is an INT64, kept exactly; any other inferred number is a
+FLOAT64. In the explicit form an INT64 must be exactly a whole number within
+its range, and a number for any other type goes as written. `null` is refused: write `NULL` in the SQL. Use literals, not parameters, in partition filters —
 a parameterised filter may not prune at dry-run time.
 
 ### Errors

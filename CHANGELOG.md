@@ -42,9 +42,11 @@
 - A number in the explicit parameter form went through float64:
   `{"type": "INT64", "value": 1000000}` was sent as `1e+06`, and NUMERIC or
   BIGNUMERIC values lost digits; an inferred integer past 2^53 was sent as
-  a rounded FLOAT64. An integer now keeps every digit within the INT64
-  range, an explicit INT64 is written as a whole number (`1.0` as `1`;
-  `1.5` is refused), and NUMERIC and BIGNUMERIC numbers go as written. A
+  a rounded FLOAT64. A number is now read exactly: a whole number within
+  the INT64 range is an INT64 (`1.0` as `1`, `1e16` as
+  `10000000000000000`), an explicit INT64 that is not exactly one is
+  refused (`1.5`, `1.0000000000000001`), and a number for any other
+  explicit type goes as written. A
   number outside FLOAT64's range is refused by name instead of with the
   generic "must be a string, number, …" message.
 - `max_bytes` held only the rows: everything else in the response was given
