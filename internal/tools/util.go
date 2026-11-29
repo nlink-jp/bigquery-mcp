@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -58,6 +59,11 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		Type  string          `json:"type"`
 		Value json.RawMessage `json:"value"`
 	}
+	// null decodes into every Go type below as its zero value, so a NULL meant
+	// as SQL NULL would arrive as "" or 0. It is refused instead.
+	if string(bytes.TrimSpace(v)) == "null" {
+		return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments, "params.%s is null; a parameter carries a value — write NULL in the SQL instead", name).With("argument", "params")
+	}
 	switch {
 	case json.Unmarshal(v, &s) == nil:
 		return "STRING", s, nil
@@ -73,6 +79,9 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		if !scalarParamTypes[t] {
 			return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments,
 				"params.%s: type %q is not a supported scalar type (%s)", name, explicit.Type, strings.Join(sortedKeys(scalarParamTypes), ", ")).With("argument", "params")
+		}
+		if v := bytes.TrimSpace(explicit.Value); len(v) == 0 || string(v) == "null" {
+			return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments, "params.%s has no value; write NULL in the SQL instead", name).With("argument", "params")
 		}
 		var vs string
 		if json.Unmarshal(explicit.Value, &vs) == nil {

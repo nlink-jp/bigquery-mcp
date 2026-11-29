@@ -30,6 +30,11 @@
   reached BigQuery. It is refused as empty (`invalid_arguments`).
 - An error with no code came back as plain text, and a result that could
   not be encoded as a JSON-RPC error. Both are `internal_error`.
+- A `null` query parameter (`"params": {"a": null}`, or `{"type": …,
+  "value": null}`) was sent as an empty STRING (or an empty value of the
+  named type), so a query meant to compare with NULL ran on `''` instead.
+  It is refused (`invalid_arguments`, `details.argument: "params"`); NULL is
+  written in the SQL.
 
 ## [0.2.0] - 2026-11-28
 
