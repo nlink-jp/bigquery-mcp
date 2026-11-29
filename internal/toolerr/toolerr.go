@@ -45,7 +45,7 @@ var Codes = []CodeDoc{
 	{CodeBudgetExceeded, "the dry-run estimate is above [budget] max_bytes_billed (nothing ran), or BigQuery stopped the job at maximumBytesBilled (details.reason says which)", "filter on the partition column, select fewer columns, aggregate; LIMIT does not reduce scanned bytes", "no"},
 	{CodeAccessDenied, "missing IAM (roles/bigquery.jobUser on the billing project, roles/bigquery.dataViewer on the data), billing disabled, or the BigQuery API not enabled", "tell the operator which table and role", "no"},
 	{CodeNotFound, "project, dataset, table or job does not exist, or is not in the configured location", "check the id with list_*", "no"},
-	{CodeRateLimited, "a quota or rate limit", "wait and retry; a per-day quota resets at midnight Pacific and is reported retryable: false", "yes unless the message says per day"},
+	{CodeRateLimited, "a quota or rate limit", "wait and retry; a per-day quota resets at midnight Pacific and is not reported retryable", "yes unless the message says per day"},
 	{CodeBackendError, "a BigQuery internal error; the server already retried once", "retry later, or report", "yes"},
 	{CodeTimeout, "the job exceeded job_timeout, or the call was cancelled by the client", "narrow the query; long jobs are a Phase 2 feature", "no"},
 	{CodeCancelled, "the job was stopped from outside (console, bq cancel)", "run it again if that was not intended", "no"},
