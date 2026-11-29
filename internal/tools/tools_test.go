@@ -753,3 +753,16 @@ func TestARowWiderThanTheBudgetIsNotReturned(t *testing.T) {
 		t.Errorf("%v", m)
 	}
 }
+
+// At the max_rows ceiling the note does not suggest raising it.
+func TestTheNoteAtTheCeilingDoesNotSuggestRaisingMaxRows(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.DefaultMaxRows, h.cfg.HardMaxRows = 2, 2
+	h.fake.reply("DRYRUN", "/projects/billing/jobs", 200, dryRunOK)
+	h.fake.reply("GET", "/projects/p/datasets/d/tables/t", 200, `{}`)
+	h.runOK(2, 10)
+	m, isErr := h.callJSON("query", `{"query":"SELECT * FROM p.d.t"}`)
+	if isErr || m["note"] != "2 of 10 rows returned (stopped by max_rows). Narrow the query with WHERE or aggregate in SQL; max_rows is already at this server's ceiling of 2." {
+		t.Errorf("%v", m["note"])
+	}
+}

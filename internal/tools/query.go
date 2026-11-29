@@ -179,6 +179,9 @@ func (d *deps) query(ctx context.Context, a sqlArgs) (any, error) {
 		if truncated {
 			out["truncated_by"] = by
 			hint := fmt.Sprintf("Narrow the query with WHERE, aggregate in SQL, or raise max_rows up to %d.", d.cfg.HardMaxRows)
+			if maxRows >= d.cfg.HardMaxRows {
+				hint = fmt.Sprintf("Narrow the query with WHERE or aggregate in SQL; max_rows is already at this server's ceiling of %d.", d.cfg.HardMaxRows)
+			}
 			if by == "max_bytes" {
 				hint = "Select fewer or narrower columns, narrow the query with WHERE, or aggregate in SQL; the byte budget is the operator's [results] max_bytes."
 			}

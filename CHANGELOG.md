@@ -55,8 +55,9 @@
   written and rows come off the end, `truncated_by: "max_bytes"`, until it
   fits — a single row wider than the budget included, which used to be
   returned whatever its size; when the rest alone is over, no rows are
-  returned. A result stopped by `max_bytes` no longer suggests raising
-  `max_rows`, and the query log counts the rows returned.
+  returned. A result stopped by `max_bytes`, or by `max_rows` already at
+  its ceiling, no longer suggests raising `max_rows`, and the query log
+  counts the rows returned.
 
 ### Dependencies
 

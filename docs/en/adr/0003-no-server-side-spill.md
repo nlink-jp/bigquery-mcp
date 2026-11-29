@@ -36,10 +36,10 @@ routing decision.
      response. Rows are appended while the running size stays under it; the
      first row that would cross it ends the result. (Amended by ADR-0006,
      2026-11-29: the whole response is then measured as written and rows
-     come off the end until it fits, so a wide schema cannot take it over,
-     and a single row wider than the budget is not returned. Only when what
-     is not a row is over the budget by itself does the response exceed it,
-     with no rows.)
+     come off the end until it fits, so the rows never take it over, and a
+     single row wider than the budget is not returned. Only when what is not
+     a row — a schema wide enough — is over the budget by itself does the
+     response exceed it, with no rows.)
    Hitting either sets `truncated: true`, names the cause in
    `truncated_by` (`max_rows` or `max_bytes`), and reports `total_rows`
    from BigQuery's own count. There is no path that drops rows silently.
@@ -49,7 +49,11 @@ routing decision.
    limit is never the binding constraint because `max_bytes` is smaller.
 4. **The cap is stated to the model.** `get_usage` and every truncated
    result say what to do: add a `LIMIT` or a tighter `WHERE`, raise
-   `max_rows` up to the ceiling, or aggregate in SQL. The agent runtime, not
+   `max_rows` up to the ceiling, or aggregate in SQL. (Amended by ADR-0006,
+   2026-11-29: the note names the remedy for the cap that stopped the
+   result — for `max_bytes`, fewer or narrower columns, a tighter `WHERE` or
+   aggregation, the budget being the operator's; for `max_rows` already at
+   the ceiling, it does not suggest raising it.) The agent runtime, not
    this server, decides whether to keep a large result on disk.
 
 ## Consequences
