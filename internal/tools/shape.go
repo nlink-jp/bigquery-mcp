@@ -11,6 +11,41 @@ import (
 // row (schema, counters, warnings) when applying max_bytes.
 const envelopeReserve = 4 << 10
 
+// fitToBudget holds the whole response to maxBytes (ADR-0003: a budget for
+// the serialised response). The shaper stops paging with envelopeReserve kept
+// for what is not a row; a wide schema, the note or the warnings can need
+// more, so the response is measured as it will be written and rows are taken
+// off the end, marked truncated by max_bytes, until it fits. When the rest
+// alone is over the budget the response carries no rows and says so.
+func fitToBudget(rows []json.RawMessage, truncated bool, by string, maxBytes int64,
+	build func([]json.RawMessage, bool, string) map[string]any) map[string]any {
+	out := build(rows, truncated, by)
+	for {
+		size := encodedSize(out)
+		if size <= maxBytes || len(rows) == 0 {
+			return out
+		}
+		excess := size - maxBytes
+		for len(rows) > 0 && excess > 0 {
+			excess -= int64(len(rows[len(rows)-1])) + 1
+			rows = rows[:len(rows)-1]
+		}
+		out = build(rows, true, "max_bytes")
+	}
+}
+
+// encodedSize is the length of v on one line, < > & as written — the form
+// mcptool sends.
+func encodedSize(v any) int64 {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) != nil {
+		return 0
+	}
+	return int64(buf.Len()) - 1
+}
+
 // shaper is the sink of ADR-0003: it keeps rows while both caps hold and
 // records which cap ended the result.
 type shaper struct {

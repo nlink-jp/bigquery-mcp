@@ -629,3 +629,63 @@ func TestParamNumbersGoAsWritten(t *testing.T) {
 		}
 	}
 }
+
+// wideReply answers the query with a schema of n described columns and the
+// given rows, so what is not a row can outweigh envelopeReserve.
+func (h *harness) wideReply(n int, rows int) {
+	var fields, cells []string
+	for i := 0; i < n; i++ {
+		fields = append(fields, fmt.Sprintf(`{"name":"c%d","type":"STRING","description":"%s"}`, i, strings.Repeat("d", 60)))
+		cells = append(cells, `{"v":"x"}`)
+	}
+	var rs []string
+	for i := 0; i < rows; i++ {
+		rs = append(rs, `{"f":[`+strings.Join(cells, ",")+`]}`)
+	}
+	h.fake.reply("DRYRUN", "/projects/billing/jobs", 200, dryRunOK)
+	h.fake.reply("GET", "/projects/p/datasets/d/tables/t", 200, `{}`)
+	h.fake.reply("INSERT", "/projects/billing/jobs", 200, `{"jobReference":{"projectId":"billing","jobId":"bqmcp-test-1","location":"US"},"status":{"state":"RUNNING"}}`)
+	h.fake.reply("GET", "/projects/billing/queries/bqmcp-test-1", 200, fmt.Sprintf(`{"jobReference":{"jobId":"bqmcp-test-1","location":"US"},"jobComplete":true,
+		"schema":{"fields":[%s]},"rows":[%s],"totalRows":"%d","totalBytesProcessed":"1000"}`, strings.Join(fields, ","), strings.Join(rs, ","), rows))
+	h.fake.reply("GET", "/projects/billing/jobs/bqmcp-test-1", 200, `{"statistics":{"query":{"statementType":"SELECT","totalBytesBilled":"10485760","cacheHit":false,"totalSlotMs":"3"}}}`)
+}
+
+// max_bytes holds the whole response (ADR-0003), not only its rows: with a
+// schema wider than envelopeReserve, rows come off the end until the
+// response fits, and the counts and the note say how many are left.
+func TestTheWholeResponseStaysUnderMaxBytes(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.MaxBytes = 12 << 10
+	h.wideReply(80, 20) // a ~7 KiB schema, rows of ~0.6 KiB
+	text, isErr := h.call("query", `{"query":"SELECT * FROM p.d.t"}`)
+	if isErr {
+		t.Fatal(text)
+	}
+	if int64(len(text)) > h.cfg.MaxBytes {
+		t.Errorf("the response is %d bytes, over max_bytes %d", len(text), h.cfg.MaxBytes)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(text), &m); err != nil {
+		t.Fatal(err)
+	}
+	n := len(m["rows"].([]any))
+	if n < 1 || n >= 20 || m["returned_rows"] != float64(n) || m["truncated_by"] != "max_bytes" ||
+		!strings.HasPrefix(m["note"].(string), fmt.Sprintf("%d of 20 rows returned (stopped by max_bytes)", n)) {
+		t.Errorf("%d rows, %v %v %v", n, m["returned_rows"], m["truncated_by"], m["note"])
+	}
+}
+
+// When what is not a row is over the budget by itself, the response carries
+// no rows and says it was stopped by max_bytes.
+func TestASchemaOverTheBudgetLeavesNoRows(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.MaxBytes = envelopeReserve + 1024
+	h.wideReply(80, 3)
+	m, isErr := h.callJSON("query", `{"query":"SELECT * FROM p.d.t"}`)
+	if isErr {
+		t.Fatal(m)
+	}
+	if len(m["rows"].([]any)) != 0 || m["truncated"] != true || m["truncated_by"] != "max_bytes" {
+		t.Errorf("%v %v %v", m["rows"], m["truncated"], m["truncated_by"])
+	}
+}

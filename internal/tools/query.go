@@ -166,28 +166,31 @@ func (d *deps) query(ctx context.Context, a sqlArgs) (any, error) {
 	if rows == nil {
 		rows = []json.RawMessage{}
 	}
-	out := map[string]any{
-		"rows":            rows,
-		"schema":          schemaOut(res.Schema),
-		"total_rows":      res.TotalRows,
-		"returned_rows":   len(rows),
-		"truncated":       truncated,
-		"bytes_processed": res.BytesProcessed,
-		"bytes_billed":    res.BytesBilled,
-		"cache_hit":       res.CacheHit,
-		"job_id":          res.JobID,
-		"location":        res.Location,
-		"slot_ms":         res.SlotMs,
+	build := func(rows []json.RawMessage, truncated bool, by string) map[string]any {
+		out := map[string]any{
+			"rows":            rows,
+			"schema":          schemaOut(res.Schema),
+			"total_rows":      res.TotalRows,
+			"returned_rows":   len(rows),
+			"truncated":       truncated,
+			"bytes_processed": res.BytesProcessed,
+			"bytes_billed":    res.BytesBilled,
+			"cache_hit":       res.CacheHit,
+			"job_id":          res.JobID,
+			"location":        res.Location,
+			"slot_ms":         res.SlotMs,
+		}
+		if truncated {
+			out["truncated_by"] = by
+			out["note"] = fmt.Sprintf("%d of %d rows returned (stopped by %s). Narrow the query with WHERE, aggregate in SQL, or raise max_rows up to %d.",
+				len(rows), res.TotalRows, by, d.cfg.HardMaxRows)
+		}
+		if len(warnings) > 0 {
+			out["warnings"] = warnings
+		}
+		return out
 	}
-	if truncated {
-		out["truncated_by"] = by
-		out["note"] = fmt.Sprintf("%d of %d rows returned (stopped by %s). Narrow the query with WHERE, aggregate in SQL, or raise max_rows up to %d.",
-			len(rows), res.TotalRows, by, d.cfg.HardMaxRows)
-	}
-	if len(warnings) > 0 {
-		out["warnings"] = warnings
-	}
-	return out, nil
+	return fitToBudget(rows, truncated, by, d.cfg.MaxBytes, build), nil
 }
 
 func asCode(err error) string {
