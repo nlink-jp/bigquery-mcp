@@ -81,28 +81,6 @@ type QueryParameterValue struct {
 	Value string `json:"value"`
 }
 
-// queryRequest is the jobs.query body.
-type queryRequest struct {
-	Query              string            `json:"query"`
-	UseLegacySQL       bool              `json:"useLegacySql"`
-	DryRun             bool              `json:"dryRun,omitempty"`
-	Location           string            `json:"location,omitempty"`
-	MaximumBytesBilled string            `json:"maximumBytesBilled,omitempty"`
-	JobTimeoutMs       string            `json:"jobTimeoutMs,omitempty"`
-	TimeoutMs          int64             `json:"timeoutMs,omitempty"`
-	MaxResults         int64             `json:"maxResults,omitempty"`
-	Labels             map[string]string `json:"labels,omitempty"`
-	UseQueryCache      *bool             `json:"useQueryCache,omitempty"`
-	RequestID          string            `json:"requestId,omitempty"`
-	ParameterMode      string            `json:"parameterMode,omitempty"`
-	QueryParameters    []QueryParameter  `json:"queryParameters,omitempty"`
-	FormatOptions      *formatOptions    `json:"formatOptions,omitempty"`
-}
-
-type formatOptions struct {
-	UseInt64Timestamp bool `json:"useInt64Timestamp"`
-}
-
 // tableRow / tableCell are the wire shape of result rows: f[].v in schema order.
 type tableRow struct {
 	F []tableCell `json:"f"`

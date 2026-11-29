@@ -13,8 +13,9 @@ type Row map[string]any
 
 // decodeRows turns wire rows (f[].v in schema order) into column-keyed
 // objects following the schema recursively (architecture.md, "Row
-// decoding"). Timestamps are expected as int64 microseconds because every
-// request sets formatOptions.useInt64Timestamp.
+// decoding"). Timestamps arrive as ISO 8601 strings because every request
+// sets formatOptions.timestampOutputFormat=ISO8601_STRING; the numeric forms
+// are decoded only as a fallback.
 func decodeRows(schema *TableSchema, rows []tableRow) ([]Row, error) {
 	if schema == nil {
 		return nil, fmt.Errorf("result has rows but no schema")
