@@ -18,7 +18,7 @@ import (
 // makes them legal. Each tool's TOP-LEVEL schema is closed instead
 // (organization ADR-021 §10); do not "fix" the nested true to match.
 // TestParamsObjectStaysOpen pins it.
-const paramsSchema = `"params":{"type":"object","description":"Named query parameters referenced as @name in the SQL. A value is a string, number or boolean (typed as STRING, INT64/FLOAT64, BOOL), or {\"type\": \"DATE\", \"value\": \"2026-09-05\"} for the other scalar types (DATE, TIMESTAMP, DATETIME, TIME, NUMERIC, BIGNUMERIC, BYTES, GEOGRAPHY, JSON). A number is sent as written. null is refused: write NULL in the SQL. Use literals, not parameters, for partition filters: a parameterised filter may not prune at dry-run time.","additionalProperties":true}`
+const paramsSchema = `"params":{"type":"object","description":"Named query parameters referenced as @name in the SQL. A value is a string, number or boolean (typed as STRING, INT64/FLOAT64, BOOL), or {\"type\": \"DATE\", \"value\": \"2026-09-05\"} for the other scalar types (DATE, TIMESTAMP, DATETIME, TIME, NUMERIC, BIGNUMERIC, BYTES, GEOGRAPHY, JSON). An integer keeps every digit within the INT64 range (beyond it, it is a FLOAT64); NUMERIC and BIGNUMERIC numbers in the explicit form go as written. null is refused: write NULL in the SQL. Use literals, not parameters, for partition filters: a parameterised filter may not prune at dry-run time.","additionalProperties":true}`
 
 var dryRunTool = mcptool.Tool{
 	Name:        "dry_run",

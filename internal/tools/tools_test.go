@@ -601,16 +601,22 @@ func TestToolsAreListedInRegistrationOrder(t *testing.T) {
 	}
 }
 
-// A number goes to BigQuery as the caller wrote it: an integer past 2^53
-// keeps its digits, and the explicit form is not reformatted (1000000 used
-// to go as "1e+06", which is no INT64).
-func TestParamNumbersGoAsWritten(t *testing.T) {
+// A number does not go through float64's formatting: an integer past 2^53
+// keeps its digits, an explicit INT64 is a whole number (1000000 used to go
+// as "1e+06", which is no INT64, and 1.0 stays "1"), and NUMERIC goes as
+// written.
+func TestParamNumbersKeepTheirValue(t *testing.T) {
 	ps, err := buildParams(map[string]json.RawMessage{
 		"big":  json.RawMessage(`9007199254740993`),
 		"i":    json.RawMessage(`{"type":"INT64","value":1000000}`),
+		"ione": json.RawMessage(`{"type":"INT64","value":1.0}`),
+		"iexp": json.RawMessage(`{"type":"INT64","value":1e3}`),
 		"n":    json.RawMessage(`{"type":"NUMERIC","value":123456789012345678901234567.891}`),
 		"one":  json.RawMessage(`1.0`),
+		"thou": json.RawMessage(`1e3`),
+		"zero": json.RawMessage(`-0`),
 		"half": json.RawMessage(`1.5`),
+		"huge": json.RawMessage(`100000000000000000000`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -620,13 +626,25 @@ func TestParamNumbersGoAsWritten(t *testing.T) {
 		got[p.Name] = p.ParameterType.Type + " " + p.ParameterValue.Value
 	}
 	want := map[string]string{
-		"big": "INT64 9007199254740993", "i": "INT64 1000000",
+		"big": "INT64 9007199254740993", "i": "INT64 1000000", "ione": "INT64 1", "iexp": "INT64 1000",
 		"n":   "NUMERIC 123456789012345678901234567.891",
-		"one": "INT64 1", "half": "FLOAT64 1.5",
+		"one": "INT64 1", "thou": "INT64 1000", "zero": "INT64 0", "half": "FLOAT64 1.5",
+		"huge": "FLOAT64 1e+20",
 	}
 	for k, w := range want {
 		if got[k] != w {
 			t.Errorf("%s = %q, want %q", k, got[k], w)
+		}
+	}
+	for raw, want := range map[string]string{
+		`{"type":"INT64","value":1.5}`:  "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e19}`: "params.x: an INT64 value must be a whole number within the INT64 range",
+		`1e400`:                         "params.x is a number outside the range of FLOAT64; give it in the explicit NUMERIC or BIGNUMERIC form, or as a string",
+	} {
+		_, err := buildParams(map[string]json.RawMessage{"x": json.RawMessage(raw)})
+		var te *mcptool.Error
+		if !errors.As(err, &te) || te.Code != toolerr.CodeInvalidArguments || te.Message != want {
+			t.Errorf("%s: %v, want %q", raw, err, want)
 		}
 	}
 }

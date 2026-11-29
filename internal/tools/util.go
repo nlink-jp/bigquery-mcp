@@ -54,7 +54,7 @@ func buildParams(raw map[string]json.RawMessage) ([]bq.QueryParameter, error) {
 func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 	var s string
 	var b bool
-	var f float64
+	var n json.Number
 	var explicit struct {
 		Type  string          `json:"type"`
 		Value json.RawMessage `json:"value"`
@@ -69,16 +69,14 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		return "STRING", s, nil
 	case json.Unmarshal(v, &b) == nil:
 		return "BOOL", strconv.FormatBool(b), nil
-	case json.Unmarshal(v, &f) == nil:
-		// An integer literal goes as written: through float64 it would lose
-		// digits past 2^53.
-		if n := string(bytes.TrimSpace(v)); isIntLiteral(n) {
-			if _, err := strconv.ParseInt(n, 10, 64); err == nil {
-				return "INT64", n, nil
-			}
+	case json.Unmarshal(v, &n) == nil:
+		if it, ok := integerText(n); ok {
+			return "INT64", it, nil
 		}
-		if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
-			return "INT64", strconv.FormatInt(int64(f), 10), nil
+		f, err := strconv.ParseFloat(n.String(), 64)
+		if err != nil {
+			return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments,
+				"params.%s is a number outside the range of FLOAT64; give it in the explicit NUMERIC or BIGNUMERIC form, or as a string", name).With("argument", "params")
 		}
 		return "FLOAT64", strconv.FormatFloat(f, 'g', -1, 64), nil
 	case json.Unmarshal(v, &explicit) == nil && explicit.Type != "":
@@ -94,11 +92,19 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		if json.Unmarshal(explicit.Value, &vs) == nil {
 			return t, vs, nil
 		}
-		// A number goes as the caller wrote it: through float64, 1000000
-		// became "1e+06" (not an INT64) and NUMERIC lost digits.
+		// A number does not go through float64, where an INT64 of 1000000
+		// became "1e+06" and NUMERIC lost digits: an INT64 is written as a
+		// whole number, every other type as the caller wrote it.
 		var vn json.Number
 		if json.Unmarshal(explicit.Value, &vn) == nil {
-			return t, vn.String(), nil
+			if t != "INT64" {
+				return t, vn.String(), nil
+			}
+			if it, ok := integerText(vn); ok {
+				return t, it, nil
+			}
+			return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments,
+				"params.%s: an INT64 value must be a whole number within the INT64 range", name).With("argument", "params")
 		}
 		var vb bool
 		if json.Unmarshal(explicit.Value, &vb) == nil {
@@ -110,10 +116,20 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		"params.%s must be a string, number, boolean, or {\"type\": ..., \"value\": ...} (arrays and structs are not supported in v1)", name).With("argument", "params")
 }
 
-// isIntLiteral reports whether s is a JSON number with no fraction or
-// exponent.
-func isIntLiteral(s string) bool {
-	return s != "" && !strings.ContainsAny(s, ".eE")
+// integerText writes n as a whole number when it is one INT64 can hold: an
+// integer literal exactly (through float64 it would lose digits past 2^53),
+// and 1.0 or 1e3 as 1 and 1000 while float64 holds them exactly.
+func integerText(n json.Number) (string, bool) {
+	s := n.String()
+	if !strings.ContainsAny(s, ".eE") {
+		i, err := strconv.ParseInt(s, 10, 64)
+		return strconv.FormatInt(i, 10), err == nil
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || f != math.Trunc(f) || math.Abs(f) >= 1<<53 {
+		return "", false
+	}
+	return strconv.FormatInt(int64(f), 10), true
 }
 
 func sortedKeys(m map[string]bool) []string {
