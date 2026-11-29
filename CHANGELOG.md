@@ -35,6 +35,10 @@
   named type), so a query meant to compare with NULL ran on `''` instead.
   It is refused (`invalid_arguments`, `details.argument: "params"`); NULL is
   written in the SQL.
+- A whitespace-only `project` on `list_datasets`, `list_tables` or
+  `describe_table` was used as the project id instead of the configured
+  default. It is refused (`invalid_arguments`); leaving it out still means
+  the default.
 
 ## [0.2.0] - 2026-11-28
 

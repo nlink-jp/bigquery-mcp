@@ -54,3 +54,12 @@ func required(name, value string) error {
 	}
 	return nil
 }
+
+// optional refuses a value given as only whitespace; an empty one means "not
+// given" (the configured default applies).
+func optional(name, value string) error {
+	if value != "" && strings.TrimSpace(value) == "" {
+		return mcptool.Errorf(toolerr.CodeInvalidArguments, "%s is blank; omit it to use the configured default", name).With("argument", name)
+	}
+	return nil
+}

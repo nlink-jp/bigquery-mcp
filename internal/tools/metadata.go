@@ -23,6 +23,9 @@ type listDatasetsArgs struct {
 }
 
 func (d *deps) listDatasets(ctx context.Context, a listDatasetsArgs) (any, error) {
+	if err := optional("project", a.Project); err != nil {
+		return nil, err
+	}
 	ds, err := d.client.ListDatasets(ctx, a.Project)
 	if err != nil {
 		return nil, err
@@ -52,6 +55,9 @@ type listTablesArgs struct {
 }
 
 func (d *deps) listTables(ctx context.Context, a listTablesArgs) (any, error) {
+	if err := optional("project", a.Project); err != nil {
+		return nil, err
+	}
 	if err := required("dataset", a.Dataset); err != nil {
 		return nil, err
 	}
@@ -94,6 +100,9 @@ type partitionOut struct {
 }
 
 func (d *deps) describeTable(ctx context.Context, a describeTableArgs) (any, error) {
+	if err := optional("project", a.Project); err != nil {
+		return nil, err
+	}
 	if err := required("dataset", a.Dataset); err != nil {
 		return nil, err
 	}

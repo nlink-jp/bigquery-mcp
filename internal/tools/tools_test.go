@@ -541,6 +541,8 @@ func TestRefusalsAreAnsweredWhole(t *testing.T) {
 	h := newHarness(t)
 	for _, tc := range []struct{ tool, args, want string }{
 		{"list_tables", `{}`, `{"code":"missing_argument","message":"missing required argument \"dataset\"","details":{"argument":"dataset"}}`},
+		{"list_datasets", `{"project":"  "}`, `{"code":"invalid_arguments","message":"project is blank; omit it to use the configured default","details":{"argument":"project"}}`},
+		{"list_tables", `{"dataset":"d","project":"\t"}`, `{"code":"invalid_arguments","message":"project is blank; omit it to use the configured default","details":{"argument":"project"}}`},
 		{"query", `{"query":"SELECT @a","params":{"a":null}}`, `{"code":"invalid_arguments","message":"params.a is null; a parameter carries a value — write NULL in the SQL instead","details":{"argument":"params"}}`},
 		{"query", `{"query":"SELECT @a","params":{"a":{"type":"DATE","value":null}}}`, `{"code":"invalid_arguments","message":"params.a has no value; write NULL in the SQL instead","details":{"argument":"params"}}`},
 		{"list_tables", `{"dataset":" "}`, `{"code":"invalid_arguments","message":"dataset is required","details":{"argument":"dataset"}}`},
