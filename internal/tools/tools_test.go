@@ -646,12 +646,16 @@ func TestParamNumbersKeepTheirValue(t *testing.T) {
 		}
 	}
 	for raw, want := range map[string]string{
-		`{"type":"INT64","value":1.5}`:                "params.x: an INT64 value must be a whole number within the INT64 range",
-		`{"type":"INT64","value":1e19}`:               "params.x: an INT64 value must be a whole number within the INT64 range",
-		`{"type":"INT64","value":1.0000000000000001}`: "params.x: an INT64 value must be a whole number within the INT64 range",
-		`{"type":"INT64","value":1e-400}`:             "params.x: an INT64 value must be a whole number within the INT64 range",
-		`{"type":"INT64","value":1e1000000000}`:       "params.x: an INT64 value must be a whole number within the INT64 range",
-		`1e400`:                                       "params.x is a number outside the range of FLOAT64; give it in the explicit NUMERIC or BIGNUMERIC form, or as a string",
+		`{"type":"INT64","value":1.5}`:                         "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e19}`:                        "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1.0000000000000001}`:          "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e-400}`:                      "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e1000000000}`:                "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e9223372036854775807}`:       "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":0.5e-9223372036854775808}`:    "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":1e99999999999999999999999}`:   "params.x: an INT64 value must be a whole number within the INT64 range",
+		`{"type":"INT64","value":10e-99999999999999999999999}`: "params.x: an INT64 value must be a whole number within the INT64 range",
+		`1e400`: "params.x is a number outside the range of FLOAT64; give it in the explicit NUMERIC or BIGNUMERIC form, or as a string",
 	} {
 		_, err := buildParams(map[string]json.RawMessage{"x": json.RawMessage(raw)})
 		var te *mcptool.Error

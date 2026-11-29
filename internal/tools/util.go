@@ -130,14 +130,17 @@ func integerText(n json.Number) (string, bool) {
 	mant, exp := s, 0
 	if i := strings.IndexAny(s, "eE"); i >= 0 {
 		mant = s[:i]
-		e, err := strconv.Atoi(strings.TrimPrefix(s[i+1:], "+"))
-		if err != nil { // an exponent past int: only zero is a whole number here
-			e = math.MaxInt32
-			if strings.HasPrefix(s[i+1:], "-") {
-				e = -math.MaxInt32
-			}
+		// The exponent is held to ±maxExponent: past it no literal a call can
+		// carry has digits enough to bring the value back to a whole number
+		// INT64 holds, and the arithmetic below cannot overflow.
+		e, err := strconv.ParseInt(strings.TrimPrefix(s[i+1:], "+"), 10, 64)
+		switch {
+		case err != nil && strings.HasPrefix(s[i+1:], "-"), e < -maxExponent:
+			e = -maxExponent
+		case err != nil, e > maxExponent:
+			e = maxExponent
 		}
-		exp = e
+		exp = int(e)
 	}
 	intPart, frac, _ := strings.Cut(mant, ".")
 	digits := strings.TrimLeft(intPart+frac, "0")
@@ -148,7 +151,7 @@ func integerText(n json.Number) (string, bool) {
 	scale := int64(exp) - int64(len(frac))
 	trimmed := strings.TrimRight(digits, "0")
 	scale += int64(len(digits) - len(trimmed))
-	if scale < 0 || int64(len(trimmed))+scale > 19 {
+	if scale < 0 || scale > 19-int64(len(trimmed)) {
 		return "", false
 	}
 	text := trimmed + strings.Repeat("0", int(scale))
@@ -158,6 +161,11 @@ func integerText(n json.Number) (string, bool) {
 	i, err := strconv.ParseInt(text, 10, 64)
 	return strconv.FormatInt(i, 10), err == nil
 }
+
+// maxExponent bounds the exponent integerText works with. A literal is at
+// most a line of the transport (16 MiB), far fewer digits than 2^30, so an
+// exponent beyond ±2^30 gives the same answer as ±2^30.
+const maxExponent = 1 << 30
 
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
