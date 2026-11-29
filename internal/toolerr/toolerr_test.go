@@ -39,22 +39,30 @@ func declaredCodes(t *testing.T) map[string]bool {
 				if len(n.Name) <= 4 || n.Name[:4] != "Code" {
 					continue
 				}
+				if i >= len(vs.Values) {
+					t.Fatalf("%s has no value of its own; this test reads each code's value", n.Name)
+				}
+				var value string
 				switch v := vs.Values[i].(type) {
 				case *ast.BasicLit:
 					s, err := strconv.Unquote(v.Value)
 					if err != nil {
 						t.Fatalf("%s: %v", n.Name, err)
 					}
-					out[s] = true
+					value = s
 				case *ast.SelectorExpr:
 					s, ok := fromMCPTool[v.Sel.Name]
 					if x, isIdent := v.X.(*ast.Ident); !ok || !isIdent || x.Name != "mcptool" {
 						t.Fatalf("%s takes its value from %v, which this test cannot read", n.Name, v)
 					}
-					out[s] = true
+					value = s
 				default:
 					t.Fatalf("%s: a value this test cannot read", n.Name)
 				}
+				if out[value] {
+					t.Errorf("%s repeats the code %q", n.Name, value)
+				}
+				out[value] = true
 			}
 		}
 	}
