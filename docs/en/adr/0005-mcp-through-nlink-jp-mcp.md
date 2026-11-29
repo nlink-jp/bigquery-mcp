@@ -19,6 +19,8 @@ are all dual-era.
 
 ## Decision
 
+> Decisions 1 (`mcpserver` keeps its shape), 2 (the transport), 3 (`Workers`, `QueueDepth`, the logger) and the signal cancellation (`signal.NotifyContext`) are superseded by ADR-0006: the server runs through `mcptool.New` and mcptool's `serve.Run` (which takes the signals too), and `internal/mcpserver` and `internal/transport` are gone. mcptool decodes the arguments; an argument error names the argument in `details.argument`, a missing required one is `missing_argument`, and `retryable` is written only when true. The options are mcptool's defaults with the repository's logger, the same values.
+
 Follow the common policy (nlink-jp/mcp's `docs/en/server-migration.md`, v0.3.0), with these items for this
 repository:
 

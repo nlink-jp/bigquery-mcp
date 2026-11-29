@@ -18,6 +18,8 @@
 
 ## Decision
 
+> 決定 1（`mcpserver` の形を残す）・2（transport）・3（`Workers`・`QueueDepth`・ログ）と、信号の取り消し（`signal.NotifyContext`）は、ADR-0006 で置き換えた。サーバは `mcptool.New` と mcptool の `serve.Run` で動き（信号も `serve.Run` が受け持つ）、`internal/mcpserver`・`internal/transport` は消えた。引数は mcptool が読み、引数の誤りは `details.argument` に名前を挙げ、必須の欠けは `missing_argument` になる。`retryable` は true のときだけ書く。選択肢は mcptool の既定とリポのロガーで、値は同じである。
+
 共通の方針（nlink-jp/mcp の `docs/ja/server-migration.ja.md`、v0.3.0）に従う。このリポに当てはまる項目は次のとおり。
 
 1. **外から見える形は変えない（方針 §2）。** `mcpserver.New(name, version, transport, logger)`・`RegisterTool`・

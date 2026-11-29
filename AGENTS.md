@@ -42,10 +42,7 @@ cmd/
   doctor.go             ADC → project reach → jobs IAM, names the failing step
   version.go            version subcommand + --version
 internal/
-  transport/            Holds stdin/stdout (framing is nlink-jp/mcp's)   [ported: data-toolbox-mcp]
-  mcpserver/            Thin layer over nlink-jp/mcp's server.ToolServer
-                        (both eras): RegisterTool, RawResult (ADR-0005)  [ported]
-  toolerr/              {code,message,retryable,details} + Codes list    [ported, codes swapped]
+  toolerr/              The stable codes + the Codes list; the type is mcptool.Error (ADR-0006)
   logging/              slog + startup log rotation                      [ported]
   config/               Sectioned TOML, strict keys, sizes/durations
   bq/                   REST v2 client: ADC, dry run (jobs.insert), named
@@ -112,16 +109,21 @@ scripts/                Org release scripts (codesign / notarize / brew) — ven
 - **A cancellation is not a soft failure** (server-migration §5): where a
   failed read is otherwise tolerated (`jobs.get` statistics), a cancelled
   ctx ends the call instead. `TestQueryCancelledAtJobsGetIsNotAResult`.
-- `parseArgs` also refuses a declared name spelt in another case
-  (`argNames`); `TestEveryToolRefusesAnUndeclaredArgumentByName` walks
-  every registered tool, `get_usage` included.
+- **The tool conventions are nlink-jp/mcptool's** (ADR-0006, organization
+  ADR-031): `tools.Register` adds each `mcptool.Tool` with `mcptool.Add` or
+  `AddNoArgs`, and `serve` runs it with `serve.Run`. mcptool refuses an
+  unknown name, a name in another case, a wrong type and a missing required
+  argument by itself, naming it in `details.argument`;
+  `TestEveryToolRefusesAnUndeclaredArgumentByName` walks every registered
+  tool, `get_usage` included. A handler's own check names its argument with
+  `.With("argument", …)`. `retryable` is written only when true.
 - Live tests never carry a project id; they read it from the environment
   and use `bigquery-public-data.samples.wikipedia` for the refusal cases
   (dry runs are free; the gate refuses before anything runs).
 - **Every tool's top-level schema is closed** (`additionalProperties:
   false`, organization ADR-021 §10), and both halves of the contract are
   real here: the schema stops a mistyped argument at a validating client,
-  and `parseArgs`' `DisallowUnknownFields` stops it at the server
+  and mcptool's decoding stops it at the server
   (`TestUnknownArgumentIsRejected` drives that end to end and checks the
   error names the field). The schemas are six separate JSON literals with no
   shared builder, so a new tool must add the key by hand —

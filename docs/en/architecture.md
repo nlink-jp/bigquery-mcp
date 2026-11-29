@@ -40,8 +40,8 @@ Nothing in the tool layer can reorder these steps; `dry_run` is the same
 | Package | Role | Origin |
 |---|---|---|
 | `cmd/` | cobra: `serve` (default), `doctor`, `version`, `--config` | splunk-mcp shape |
-| `internal/transport` | holds the stdin and stdout the server is served over (framing is nlink-jp/mcp's) | ported from data-toolbox-mcp; ADR-0005 |
-| `internal/mcpserver` | thin layer over nlink-jp/mcp's `server.ToolServer` (both eras): `RegisterTool`, `RawResult`, structured tool errors | ported; ADR-0005 |
+| `internal/transport` | holds the stdin and stdout the server is served over (framing is nlink-jp/mcp's) | ported from data-toolbox-mcp; ADR-0005 (removed by ADR-0006: nlink-jp/mcptool) |
+| `internal/mcpserver` | thin layer over nlink-jp/mcp's `server.ToolServer` (both eras): `RegisterTool`, `RawResult`, structured tool errors | ported; ADR-0005 (removed by ADR-0006: nlink-jp/mcptool) |
 | `internal/toolerr` | `{code, message, retryable, details}` (ADR-0004) | ported, codes swapped, `Retryable` added |
 | `internal/logging` | slog to stderr and an optional rotated file | ported |
 | `internal/config` | sectioned TOML, strict keys, sizes and durations parsed | new |
@@ -91,7 +91,7 @@ answered `409 duplicate` and the client continues with that job.
 
 ## `internal/tools`
 
-Each tool is a `mcpserver.Tool` descriptor plus a `(d *deps)` handler,
+Each tool is a `mcptool.Tool` descriptor plus a `(d *deps)` handler (since ADR-0006; it was `mcpserver.Tool`),
 registered in `tools.go`, covered in `tools_test.go` against a fake
 BigQuery (`httptest`), and listed in `get_usage`.
 

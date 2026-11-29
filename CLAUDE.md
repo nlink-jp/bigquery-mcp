@@ -27,14 +27,16 @@ Project summary, structure, and gotchas: see `AGENTS.md`.
   bytes, not strings.
 - **Queries run as client-named jobs** (`jobs.insert` with a jobId). Do
   not reintroduce `jobs.query` for the run: a retry could bill twice.
-- **Errors are structured** (`internal/toolerr`). A new failure path gets
-  a stable code, a message that says what to change, an explicit
-  `retryable`, and details an agent can act on. New codes go into
+- **Errors are structured** (`mcptool.Error` with a code from
+  `internal/toolerr`). A new failure path gets a stable code, a message
+  that says what to change, `AsRetryable()` when a retry can help (written
+  only when true), and details an agent can act on. New codes go into
   `toolerr.Codes`; new BigQuery reasons go into `reasonRules`; the test
   keeps them in sync.
 - **No spill, no silent truncation.** Results stop at the caps and say so.
-- New tools follow the existing shape: `var xxxTool = mcpserver.Tool{...}`
-  + `(d *deps) xxx(ctx, args)` + registration in `tools.go` + coverage in
+- New tools follow the existing shape: `var xxxTool = mcptool.Tool{...}`
+  + `(d *deps) xxx(ctx, a xxxArgs)` (mcptool decodes the arguments;
+  ADR-0006) + registration in `tools.go` (`mcptool.Add`) + coverage in
   `tools_test.go` + a row in the `get_usage` tools table.
 - The RFP records scope decisions; update it (and the ADR it touches)
   when a decision changes.
