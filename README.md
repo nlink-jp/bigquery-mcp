@@ -139,7 +139,8 @@ writes files; turning a large result into one is the agent runtime's job.
 
 Parameters: `"params": {"n": 3, "s": "x", "day": {"type": "DATE", "value": "2026-09-05"}}`.
 Strings, numbers and booleans are typed by inference; other scalar types
-use the explicit form. Use literals, not parameters, in partition filters —
+use the explicit form. A number is sent as written (an integer keeps every
+digit). `null` is refused: write `NULL` in the SQL. Use literals, not parameters, in partition filters —
 a parameterised filter may not prune at dry-run time.
 
 ### Errors

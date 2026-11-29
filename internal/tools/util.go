@@ -70,6 +70,13 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 	case json.Unmarshal(v, &b) == nil:
 		return "BOOL", strconv.FormatBool(b), nil
 	case json.Unmarshal(v, &f) == nil:
+		// An integer literal goes as written: through float64 it would lose
+		// digits past 2^53.
+		if n := string(bytes.TrimSpace(v)); isIntLiteral(n) {
+			if _, err := strconv.ParseInt(n, 10, 64); err == nil {
+				return "INT64", n, nil
+			}
+		}
 		if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
 			return "INT64", strconv.FormatInt(int64(f), 10), nil
 		}
@@ -87,9 +94,11 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 		if json.Unmarshal(explicit.Value, &vs) == nil {
 			return t, vs, nil
 		}
-		var vf float64
-		if json.Unmarshal(explicit.Value, &vf) == nil {
-			return t, strconv.FormatFloat(vf, 'g', -1, 64), nil
+		// A number goes as the caller wrote it: through float64, 1000000
+		// became "1e+06" (not an INT64) and NUMERIC lost digits.
+		var vn json.Number
+		if json.Unmarshal(explicit.Value, &vn) == nil {
+			return t, vn.String(), nil
 		}
 		var vb bool
 		if json.Unmarshal(explicit.Value, &vb) == nil {
@@ -99,6 +108,12 @@ func paramOf(name string, v json.RawMessage) (typ, val string, err error) {
 	}
 	return "", "", mcptool.Errorf(toolerr.CodeInvalidArguments,
 		"params.%s must be a string, number, boolean, or {\"type\": ..., \"value\": ...} (arrays and structs are not supported in v1)", name).With("argument", "params")
+}
+
+// isIntLiteral reports whether s is a JSON number with no fraction or
+// exponent.
+func isIntLiteral(s string) bool {
+	return s != "" && !strings.ContainsAny(s, ".eE")
 }
 
 func sortedKeys(m map[string]bool) []string {

@@ -599,3 +599,33 @@ func TestToolsAreListedInRegistrationOrder(t *testing.T) {
 		t.Errorf("tools/list order %v", got)
 	}
 }
+
+// A number goes to BigQuery as the caller wrote it: an integer past 2^53
+// keeps its digits, and the explicit form is not reformatted (1000000 used
+// to go as "1e+06", which is no INT64).
+func TestParamNumbersGoAsWritten(t *testing.T) {
+	ps, err := buildParams(map[string]json.RawMessage{
+		"big":  json.RawMessage(`9007199254740993`),
+		"i":    json.RawMessage(`{"type":"INT64","value":1000000}`),
+		"n":    json.RawMessage(`{"type":"NUMERIC","value":123456789012345678901234567.891}`),
+		"one":  json.RawMessage(`1.0`),
+		"half": json.RawMessage(`1.5`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, p := range ps {
+		got[p.Name] = p.ParameterType.Type + " " + p.ParameterValue.Value
+	}
+	want := map[string]string{
+		"big": "INT64 9007199254740993", "i": "INT64 1000000",
+		"n":   "NUMERIC 123456789012345678901234567.891",
+		"one": "INT64 1", "half": "FLOAT64 1.5",
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s = %q, want %q", k, got[k], w)
+		}
+	}
+}

@@ -39,6 +39,10 @@
   `describe_table` was used as the project id instead of the configured
   default. It is refused (`invalid_arguments`); leaving it out still means
   the default.
+- A number in the explicit parameter form went through float64:
+  `{"type": "INT64", "value": 1000000}` was sent as `1e+06`, and NUMERIC or
+  BIGNUMERIC values lost digits; an inferred integer past 2^53 was sent as
+  a rounded FLOAT64. A number is now sent as written.
 
 ### Dependencies
 
